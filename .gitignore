@@ -16,6 +16,9 @@ client/.env
 server/prisma/dev.db
 server/prisma/dev.db-journal
 
+# Uploaded user files
+server/uploads/
+
 # Logs & OS files
 *.log
 npm-debug.log*

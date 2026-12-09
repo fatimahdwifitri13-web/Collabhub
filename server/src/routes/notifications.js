@@ -4,12 +4,32 @@ import { requireAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
+function enrichNotification(n) {
+  const route = n.targetRoute || '/';
+  const inviteMatch = route.match(/\/campaigns\/invite\/([^?&]+)/);
+  const reqTalentMatch = route.match(/[?&]requestTalentId=(\d+)/);
+  const campIdMatch = route.match(/\/(?:agency\/)?campaigns\/(\d+)/);
+
+  return {
+    ...n,
+    link: route,
+    actionUrl: route,
+    meta: {
+      inviteToken: inviteMatch ? inviteMatch[1] : null,
+      requestTalentId: reqTalentMatch ? Number(reqTalentMatch[1]) : null,
+      campaignId: campIdMatch ? Number(campIdMatch[1]) : null,
+      isPrivateInviteLink: Boolean(inviteMatch),
+    },
+  };
+}
+
 router.get('/', requireAuth, async (req, res) => {
   try {
-    const notifications = await prisma.notification.findMany({
+    const rawNotifications = await prisma.notification.findMany({
       where: { userId: req.user.id },
       orderBy: { createdAt: 'desc' },
     });
+    const notifications = rawNotifications.map(enrichNotification);
     const unreadCount = notifications.filter((n) => !n.isRead).length;
     res.json({ notifications, unreadCount });
   } catch (err) {

@@ -2,11 +2,13 @@ import express from 'express';
 import prisma from '../lib/prisma.js';
 import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
 import {
+  agencyHasPrivateCampaignAccess,
   createNotification,
   formatCampaignPricing,
   formatCollaboration,
   generateInviteToken,
   isInfluencerRole,
+  parseCampaignPlatforms,
   sanitizeUser,
 } from '../lib/helpers.js';
 
@@ -39,12 +41,12 @@ router.get('/', requireAuth, async (req, res) => {
       where,
       include: {
         brand: {
-          select: { id: true, name: true, username: true, avatarInitials: true, category: true, city: true, websiteUrl: true },
+          select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true, category: true, city: true, websiteUrl: true },
         },
         collaborations: {
           include: {
             influencer: {
-              select: { id: true, name: true, avatarInitials: true, agencyId: true, role: true },
+              select: { id: true, name: true, avatarInitials: true, avatarUrl: true, agencyId: true, role: true },
             },
             payouts: true,
           },
@@ -80,7 +82,11 @@ router.get('/', requireAuth, async (req, res) => {
           if (!hay.includes(qLower)) return false;
         }
         if (catLower && catLower !== 'semua' && !c.category.toLowerCase().includes(catLower)) return false;
-        if (platLower && platLower !== 'semua' && !c.platform.toLowerCase().includes(platLower)) return false;
+        if (platLower && platLower !== 'semua') {
+          const normalizedFilter = /^x(\s*\/\s*twitter)?$|^twitter$/i.test(platLower) ? 'x' : platLower;
+          const matchesPlatform = (c.platforms || []).some((p) => p.toLowerCase() === normalizedFilter);
+          if (!matchesPlatform) return false;
+        }
         if (minBudget && c.rewardMax < Number(minBudget)) return false;
         if (maxBudget && c.rewardMin > Number(maxBudget)) return false;
         return true;
@@ -122,14 +128,14 @@ router.get('/invite/:token', optionalAuth, async (req, res) => {
       where: { inviteToken: token },
       include: {
         brand: {
-          select: { id: true, name: true, username: true, avatarInitials: true, bio: true, category: true, city: true, websiteUrl: true },
+          select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true, bio: true, category: true, city: true, websiteUrl: true },
         },
         collaborations: {
           include: {
             influencer: {
-              select: { id: true, name: true, username: true, avatarInitials: true, role: true, agencyId: true },
+              select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true, role: true, agencyId: true },
             },
-            agency: { select: { id: true, name: true, avatarInitials: true } },
+            agency: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } },
           },
         },
       },
@@ -179,12 +185,12 @@ router.get('/:id/content-hub', requireAuth, requireRole('BRAND'), async (req, re
     const campaign = await prisma.campaign.findFirst({
       where: { id, brandId: req.user.id },
       include: {
-        brand: { select: { id: true, name: true, avatarInitials: true } },
+        brand: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } },
         collaborations: {
           where: { status: { not: 'REJECTED' } },
           include: {
             campaign: {
-              include: { brand: { select: { id: true, name: true, avatarInitials: true } } },
+              include: { brand: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } } },
             },
             influencer: {
               select: {
@@ -192,6 +198,7 @@ router.get('/:id/content-hub', requireAuth, requireRole('BRAND'), async (req, re
                 name: true,
                 username: true,
                 avatarInitials: true,
+                avatarUrl: true,
                 role: true,
                 agencyId: true,
                 category: true,
@@ -200,7 +207,7 @@ router.get('/:id/content-hub', requireAuth, requireRole('BRAND'), async (req, re
                 socialAccounts: true,
               },
             },
-            agency: { select: { id: true, name: true, avatarInitials: true } },
+            agency: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } },
             rateCard: true,
             payouts: true,
           },
@@ -316,7 +323,7 @@ router.post('/:id/invitations/batch', requireAuth, requireRole('BRAND'), async (
           contentStatus: 'EMPTY',
         },
         include: {
-          influencer: { select: { id: true, name: true, avatarInitials: true, role: true, agencyId: true } },
+          influencer: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true, role: true, agencyId: true } },
         },
       });
       created.push(formatCollaboration(col));
@@ -366,14 +373,14 @@ router.get('/:id', requireAuth, async (req, res) => {
       where: { id },
       include: {
         brand: {
-          select: { id: true, name: true, username: true, avatarInitials: true, bio: true, category: true, city: true, websiteUrl: true },
+          select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true, bio: true, category: true, city: true, websiteUrl: true },
         },
         collaborations: {
           include: {
             influencer: {
-              select: { id: true, name: true, username: true, avatarInitials: true, role: true, agencyId: true, category: true },
+              select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true, role: true, agencyId: true, category: true },
             },
-            agency: { select: { id: true, name: true, avatarInitials: true } },
+            agency: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } },
           },
           orderBy: { createdAt: 'desc' },
         },
@@ -381,7 +388,7 @@ router.get('/:id', requireAuth, async (req, res) => {
     });
     if (!campaign) return res.status(404).json({ error: 'Campaign tidak ditemukan.' });
 
-    const inviteTokenQuery = (req.query.inviteToken || '').trim();
+    const inviteTokenQuery = (req.query.inviteToken || req.query.token || '').trim();
     const hasValidInviteToken =
       Boolean(inviteTokenQuery) &&
       campaign.visibility === 'PRIVATE' &&
@@ -389,10 +396,13 @@ router.get('/:id', requireAuth, async (req, res) => {
       campaign.inviteLinkActive;
 
     if (campaign.visibility === 'PRIVATE' && req.user.role !== 'BRAND' && !hasValidInviteToken) {
-      const isInvolved = campaign.collaborations.some(
+      let allowed = campaign.collaborations.some(
         (col) => col.influencerId === req.user.id || col.agencyId === req.user.id || col.influencer.agencyId === req.user.id
       );
-      if (!isInvolved) {
+      if (!allowed && req.user.role === 'AGENCY') {
+        allowed = await agencyHasPrivateCampaignAccess(req.user.id, campaign, inviteTokenQuery);
+      }
+      if (!allowed) {
         return res.status(403).json({ error: 'Campaign ini bersifat Private (khusus undangan).' });
       }
     }
@@ -444,10 +454,14 @@ router.post('/', requireAuth, requireRole('BRAND'), async (req, res) => {
       visibility = 'PUBLIC',
       category,
       platform,
+      platforms,
       deliverables,
       minFollowers = 10000,
       minEr = 3.0,
-      targetViews = 50000,
+      targetViews = 0,
+      targetLikes = 0,
+      targetComments = 0,
+      targetEr = 0,
       pricingType = 'FIXED',
       rewardAmount,
       reward,
@@ -473,11 +487,31 @@ router.post('/', requireAuth, requireRole('BRAND'), async (req, res) => {
       return res.status(400).json({ error: 'Nominal reward campaign minimal Rp100.000.' });
     }
 
-    if (!title?.trim() || !brief?.trim() || !category || !platform || !deliverables?.trim() || !deadline) {
+    const resolvedPlatforms = parseCampaignPlatforms(
+      Array.isArray(platforms) && platforms.length > 0 ? platforms : platform
+    );
+    if (resolvedPlatforms.length === 0) {
+      return res.status(400).json({ error: 'Pilih minimal 1 platform untuk campaign ini.' });
+    }
+
+    if (!title?.trim() || !brief?.trim() || !category || !deliverables?.trim() || !deadline) {
       return res.status(400).json({ error: 'Semua kolom utama campaign wajib diisi.' });
     }
     if (!['PUBLIC', 'PRIVATE'].includes(visibility)) {
       return res.status(400).json({ error: 'Visibilitas campaign harus PUBLIC atau PRIVATE.' });
+    }
+
+    const parsedTargetViews = Number(targetViews ?? 0);
+    const parsedTargetLikes = Number(targetLikes ?? 0);
+    const parsedTargetComments = Number(targetComments ?? 0);
+    const parsedTargetEr = Number(targetEr ?? 0);
+
+    if (
+      [parsedTargetViews, parsedTargetLikes, parsedTargetComments, parsedTargetEr].some(
+        (v) => Number.isNaN(v) || v < 0
+      )
+    ) {
+      return res.status(400).json({ error: 'Semua target KPI harus bernilai 0 atau lebih.' });
     }
 
     const inviteToken = generateInviteToken();
@@ -489,11 +523,14 @@ router.post('/', requireAuth, requireRole('BRAND'), async (req, res) => {
         brief: brief.trim(),
         visibility,
         category,
-        platform,
+        platform: resolvedPlatforms.join(' · '),
         deliverables: deliverables.trim(),
-        minFollowers: Number(minFollowers) || 0,
-        minEr: Number(minEr) || 0,
-        targetViews: Number(targetViews) || 0,
+        minFollowers: Math.max(0, Number(minFollowers) || 0),
+        minEr: Math.max(0, Number(minEr) || 0),
+        targetViews: Math.round(parsedTargetViews),
+        targetLikes: Math.round(parsedTargetLikes),
+        targetComments: Math.round(parsedTargetComments),
+        targetEr: parsedTargetEr,
         pricingType: resolvedPricingType,
         rewardAmount: finalReward,
         rewardMin: finalMin,
@@ -505,7 +542,7 @@ router.post('/', requireAuth, requireRole('BRAND'), async (req, res) => {
         status: 'OPEN',
       },
       include: {
-        brand: { select: { id: true, name: true, avatarInitials: true } },
+        brand: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } },
       },
     });
 
@@ -535,10 +572,14 @@ router.put('/:id', requireAuth, requireRole('BRAND'), async (req, res) => {
       visibility,
       category,
       platform,
+      platforms,
       deliverables,
       minFollowers,
       minEr,
       targetViews,
+      targetLikes,
+      targetComments,
+      targetEr,
       pricingType,
       rewardAmount,
       reward,
@@ -574,6 +615,30 @@ router.put('/:id', requireAuth, requireRole('BRAND'), async (req, res) => {
       nextInviteToken = generateInviteToken();
     }
 
+    const nextTargetViews = targetViews !== undefined ? Number(targetViews) : existing.targetViews;
+    const nextTargetLikes = targetLikes !== undefined ? Number(targetLikes) : existing.targetLikes ?? 0;
+    const nextTargetComments = targetComments !== undefined ? Number(targetComments) : existing.targetComments ?? 0;
+    const nextTargetEr = targetEr !== undefined ? Number(targetEr) : existing.targetEr ?? 0;
+
+    if (
+      [nextTargetViews, nextTargetLikes, nextTargetComments, nextTargetEr].some(
+        (v) => Number.isNaN(v) || v < 0
+      )
+    ) {
+      return res.status(400).json({ error: 'Semua target KPI harus bernilai 0 atau lebih.' });
+    }
+
+    let nextPlatformStr = existing.platform;
+    if (platforms !== undefined || platform !== undefined) {
+      const parsedNextPlatforms = parseCampaignPlatforms(
+        Array.isArray(platforms) ? platforms : platform
+      );
+      if (parsedNextPlatforms.length === 0) {
+        return res.status(400).json({ error: 'Pilih minimal 1 platform untuk campaign ini.' });
+      }
+      nextPlatformStr = parsedNextPlatforms.join(' · ');
+    }
+
     const updated = await prisma.campaign.update({
       where: { id },
       data: {
@@ -581,11 +646,14 @@ router.put('/:id', requireAuth, requireRole('BRAND'), async (req, res) => {
         brief: brief !== undefined ? brief.trim() : existing.brief,
         visibility: nextVisibility,
         category: category ?? existing.category,
-        platform: platform ?? existing.platform,
+        platform: nextPlatformStr,
         deliverables: deliverables !== undefined ? deliverables.trim() : existing.deliverables,
-        minFollowers: minFollowers !== undefined ? Number(minFollowers) : existing.minFollowers,
-        minEr: minEr !== undefined ? Number(minEr) : existing.minEr,
-        targetViews: targetViews !== undefined ? Number(targetViews) : existing.targetViews,
+        minFollowers: minFollowers !== undefined ? Math.max(0, Number(minFollowers)) : existing.minFollowers,
+        minEr: minEr !== undefined ? Math.max(0, Number(minEr)) : existing.minEr,
+        targetViews: Math.round(nextTargetViews),
+        targetLikes: Math.round(nextTargetLikes),
+        targetComments: Math.round(nextTargetComments),
+        targetEr: nextTargetEr,
         pricingType: nextPricingType,
         rewardAmount: nextReward,
         rewardMin: nextMin,

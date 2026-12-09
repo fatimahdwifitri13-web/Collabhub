@@ -41,7 +41,7 @@ router.get('/preview/:collaborationId', requireAuth, requireRole('INFLUENCER', '
     const collab = await prisma.collaboration.findUnique({
       where: { id: collaborationId },
       include: {
-        campaign: { include: { brand: { select: { id: true, name: true, avatarInitials: true } } } },
+        campaign: { include: { brand: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } } } },
         influencer: {
           select: {
             id: true,
@@ -54,7 +54,7 @@ router.get('/preview/:collaborationId', requireAuth, requireRole('INFLUENCER', '
             agencyId: true,
           },
         },
-        agency: { select: { id: true, name: true, avatarInitials: true } },
+        agency: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } },
         payouts: true,
       },
     });
@@ -187,15 +187,15 @@ router.post('/claim', requireAuth, requireRole('INFLUENCER', 'AGENCY'), async (r
 
     await createNotification({
       userId: req.user.id,
-      title: 'Klaim Pencairan Berhasil Dikirim',
-      message: `Transaksi ${payout.transactionCode} sebesar Rp${payout.netAmount.toLocaleString('id-ID')} sedang diproses ke ${payout.providerName}.`,
+      title: 'Pencairan Dana Berhasil',
+      message: `Transaksi ${payout.transactionCode} sebesar Rp${payout.netAmount.toLocaleString('id-ID')} telah dicairkan ke ${payout.providerName}.`,
       type: 'PAYOUT',
       targetRoute: `/payout/receipt/${payout.id}`,
     });
 
     res.status(201).json({
       payout,
-      message: `Klaim pencairan berhasil dikirim dengan ID ${payout.transactionCode}!`,
+      message: `Pencairan berhasil diproses dengan ID ${payout.transactionCode}!`,
     });
   } catch (err) {
     console.error('Claim payout error:', err);
@@ -213,7 +213,7 @@ router.get('/', requireAuth, requireRole('INFLUENCER', 'AGENCY'), async (req, re
       include: {
         collaboration: {
           include: {
-            campaign: { include: { brand: { select: { id: true, name: true, avatarInitials: true } } } },
+            campaign: { include: { brand: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } } } },
             influencer: { select: { id: true, name: true, role: true } },
             agency: { select: { id: true, name: true } },
           },
@@ -230,7 +230,7 @@ router.get('/', requireAuth, requireRole('INFLUENCER', 'AGENCY'), async (req, re
     const completedCollabs = await prisma.collaboration.findMany({
       where: completedWhere,
       include: {
-        campaign: { include: { brand: { select: { id: true, name: true, avatarInitials: true } } } },
+        campaign: { include: { brand: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } } } },
         influencer: {
           select: {
             id: true,
@@ -315,7 +315,7 @@ router.get('/:id', requireAuth, async (req, res) => {
         recipient: { select: { id: true, name: true, email: true, role: true } },
         collaboration: {
           include: {
-            campaign: { include: { brand: { select: { id: true, name: true, avatarInitials: true } } } },
+            campaign: { include: { brand: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } } } },
             influencer: { select: { id: true, name: true, role: true } },
             agency: { select: { id: true, name: true } },
           },

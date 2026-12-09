@@ -60,7 +60,7 @@ export default function AccountSettingsPage() {
 
       <div className="ch-card p-6 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3.5">
-          <Avatar initials={user?.avatarInitials} size="lg" seed={user?.id} />
+          <Avatar src={user?.avatarUrl} initials={user?.avatarInitials} name={user?.name} size="lg" seed={user?.id} />
           <div>
             <h2 className="font-extrabold text-[#30272D]">{user?.name}</h2>
             <p className="text-xs text-[#695862]">@{user?.username} · {user?.email}</p>

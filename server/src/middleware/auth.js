@@ -24,6 +24,7 @@ async function resolveUserFromToken(token) {
           name: true,
           username: true,
           avatarInitials: true,
+          avatarUrl: true,
           city: true,
           category: true,
           bio: true,

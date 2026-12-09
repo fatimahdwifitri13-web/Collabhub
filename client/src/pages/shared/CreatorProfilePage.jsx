@@ -114,7 +114,7 @@ export default function CreatorProfilePage() {
       {/* Header Card */}
       <div className="ch-card p-6 space-y-4">
         <div className="flex items-start gap-4">
-          <Avatar initials={creator.avatarInitials} size="xl" seed={creator.id} />
+          <Avatar src={creator.avatarUrl} initials={creator.avatarInitials} name={creator.name} size="xl" seed={creator.id} />
           <div className="flex-1 min-w-0">
             <h1 className="text-2xl font-extrabold text-[#30272D]">{creator.name}</h1>
             <p className="text-sm text-[#695862]">

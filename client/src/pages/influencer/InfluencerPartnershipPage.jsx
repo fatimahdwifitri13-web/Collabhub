@@ -116,7 +116,7 @@ export default function InfluencerPartnershipPage() {
           <div className="p-4 rounded-2xl bg-[#FAF0F2] border border-[#EFDBE0] space-y-3">
             <div className="flex items-center justify-between gap-4 flex-wrap">
               <div className="flex items-center gap-3">
-                <Avatar initials={user.agency.avatarInitials} size="md" seed={user.agency.id} />
+                <Avatar src={user.agency.avatarUrl} initials={user.agency.avatarInitials} name={user.agency.name} size="md" seed={user.agency.id} />
                 <div>
                   <div className="text-xs font-bold text-[#695862]">Dikelola oleh Agency</div>
                   <Link to={`/agencies/${user.agency.id}`} className="font-extrabold text-[#30272D] hover:underline">
@@ -206,7 +206,7 @@ export default function InfluencerPartnershipPage() {
                 className="ch-card ch-stagger p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3.5">
-                  <Avatar initials={inv.agency.avatarInitials} size="md" seed={inv.agency.id} />
+                  <Avatar src={inv.agency.avatarUrl} initials={inv.agency.avatarInitials} name={inv.agency.name} size="md" seed={inv.agency.id} />
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <Link to={`/agencies/${inv.agency.id}`} className="font-extrabold text-[#30272D] hover:underline">

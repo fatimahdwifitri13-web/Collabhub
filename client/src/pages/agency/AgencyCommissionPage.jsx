@@ -163,7 +163,7 @@ export default function AgencyCommissionPage() {
               return (
                 <div key={t.id} className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <Avatar initials={t.avatarInitials} size="md" seed={t.id} />
+                    <Avatar src={t.avatarUrl} initials={t.avatarInitials} name={t.name} size="md" seed={t.id} />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <Link to={`/agency/talents/${t.id}`} className="font-extrabold text-[#30272D] hover:underline">

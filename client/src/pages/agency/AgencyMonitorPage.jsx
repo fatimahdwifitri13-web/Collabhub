@@ -24,6 +24,7 @@ import {
   formatCompactNumber,
   formatRupiah,
   normalizeSearchText,
+  sortCollabsByUrgency,
 } from '../../lib/format';
 import Avatar from '../../components/Avatar';
 import StatusBadge from '../../components/StatusBadge';
@@ -33,17 +34,47 @@ import { AgencyFeeModal, AgencyTalentModal } from '../../components/AgencyTalent
 function getAgencyProgressMeta(col) {
   switch (col.status) {
     case 'ACTIVE':
-      return { pct: 20, hint: 'Tahap produksi — unggah draft konten talent', to: `/monitor/${col.id}?tab=konten`, label: 'Unggah Konten' };
+      return {
+        pct: 20,
+        hint: 'Tahap produksi — menunggu talent mengunggah konten',
+        to: `/monitor/${col.id}?tab=konten`,
+        label: 'Pantau Status Konten',
+      };
     case 'REVISION_REQUESTED':
-      return { pct: 35, hint: 'Brand meminta revisi — kirim ulang konten hasil perbaikan', to: `/monitor/${col.id}?tab=konten`, label: 'Kirim Revisi' };
+      return {
+        pct: 35,
+        hint: 'Brand meminta revisi — menunggu talent mengirim ulang konten',
+        to: `/monitor/${col.id}?tab=konten`,
+        label: 'Lihat Catatan Revisi',
+      };
     case 'CONTENT_SUBMITTED':
-      return { pct: 40, hint: 'Konten terkirim — menunggu review dari Brand', to: `/monitor/${col.id}?tab=konten`, label: 'Pantau Review' };
+      return {
+        pct: 40,
+        hint: 'Konten terkirim — menunggu review dari Brand',
+        to: `/monitor/${col.id}?tab=konten`,
+        label: 'Pantau Status Konten',
+      };
     case 'AWAITING_TARGET_PROOF':
-      return { pct: 65, hint: 'Konten disetujui — kirim bukti pencapaian target KPI', to: `/monitor/${col.id}?tab=pencapaian`, label: 'Kirim Bukti Target' };
+      return {
+        pct: 65,
+        hint: 'Konten disetujui — kirim bukti pencapaian target KPI',
+        to: `/monitor/${col.id}?tab=pencapaian`,
+        label: 'Kirim Bukti Target',
+      };
     case 'TARGET_PROOF_SUBMITTED':
-      return { pct: 85, hint: 'Bukti target terkirim — menunggu konfirmasi final Brand', to: `/monitor/${col.id}?tab=pencapaian`, label: 'Lihat Status Target' };
+      return {
+        pct: 85,
+        hint: 'Bukti target terkirim — menunggu konfirmasi final Brand',
+        to: `/monitor/${col.id}?tab=pencapaian`,
+        label: 'Lihat Status Target',
+      };
     case 'COMPLETED':
-      return { pct: 100, hint: 'Target terkonfirmasi & selesai', to: `/monitor/${col.id}?tab=pencapaian`, label: 'Lihat Pencapaian' };
+      return {
+        pct: 100,
+        hint: 'Target terkonfirmasi & selesai',
+        to: `/monitor/${col.id}?tab=pencapaian`,
+        label: 'Lihat Pencapaian',
+      };
     default:
       return { pct: 20, hint: 'Menunggu persetujuan', to: `/monitor/${col.id}`, label: 'Lihat Detail' };
   }
@@ -70,7 +101,6 @@ export default function AgencyMonitorPage() {
 
   // Modals
   const [talentModalOpen, setTalentModalOpen] = useState(false);
-  const [talentModalMode, setTalentModalMode] = useState('create');
   const [feeModal, setFeeModal] = useState({ open: false, talent: null });
 
   const load = async () => {
@@ -120,9 +150,18 @@ export default function AgencyMonitorPage() {
     return collabs.filter((c) => String(c.influencerId) === String(selectedTalentId));
   }, [collabs, selectedTalentId]);
 
-  const berjalan = filteredByTalent.filter((c) => IN_PROGRESS_STATUSES.includes(c.status));
-  const pending = filteredByTalent.filter((c) => c.status === 'PENDING');
-  const selesai = filteredByTalent.filter((c) => c.status === 'COMPLETED');
+  const berjalan = useMemo(
+    () => sortCollabsByUrgency(filteredByTalent.filter((c) => IN_PROGRESS_STATUSES.includes(c.status)), 'AGENCY'),
+    [filteredByTalent]
+  );
+  const pending = useMemo(
+    () => sortCollabsByUrgency(filteredByTalent.filter((c) => c.status === 'PENDING'), 'AGENCY'),
+    [filteredByTalent]
+  );
+  const selesai = useMemo(
+    () => sortCollabsByUrgency(filteredByTalent.filter((c) => c.status === 'COMPLETED'), 'AGENCY'),
+    [filteredByTalent]
+  );
 
   const currentCollabList = tab === 'pending' ? pending : tab === 'selesai' ? selesai : berjalan;
 
@@ -136,8 +175,7 @@ export default function AgencyMonitorPage() {
 
   const pendingInvitesCount = sentInvites.filter((i) => i.status === 'PENDING').length;
 
-  const openTalentModal = (mode = 'create') => {
-    setTalentModalMode(mode);
+  const openTalentModal = () => {
     setTalentModalOpen(true);
   };
 
@@ -153,11 +191,11 @@ export default function AgencyMonitorPage() {
         </div>
         <button
           type="button"
-          onClick={() => openTalentModal('create')}
+          onClick={openTalentModal}
           className="ch-btn ch-btn-primary ch-btn-sm shrink-0"
         >
           <UserPlus className="w-4 h-4" />
-          Buat Akun Talent
+          + Undang Talent
         </button>
       </div>
 
@@ -224,7 +262,7 @@ export default function AgencyMonitorPage() {
                       <div key={inv.id} className="py-2.5 flex items-center justify-between gap-3 text-sm flex-wrap">
                         <div className="flex items-center gap-2.5 min-w-0">
                           {inv.influencer && (
-                            <Avatar initials={inv.influencer.avatarInitials} size="xs" seed={inv.influencer.id} />
+                            <Avatar src={inv.influencer.avatarUrl} initials={inv.influencer.avatarInitials} name={inv.influencer.name} size="xs" seed={inv.influencer.id} />
                           )}
                           <div className="min-w-0">
                             <span className="font-bold text-[#30272D]">{inv.influencer?.name || 'Kreator'}</span>
@@ -264,7 +302,7 @@ export default function AgencyMonitorPage() {
             <EmptyState
               icon={Users}
               title="Belum ada talent dalam roster"
-              description="Undang kreator Independent dari menu Discover atau buat akun talent baru secara langsung."
+              description="Undang kreator Independent terdaftar dari menu Discover atau melalui tombol Undang Talent."
               action={
                 <div className="flex items-center justify-center gap-2 flex-wrap">
                   <Link to="/agency/discover?tab=talent" className="ch-btn ch-btn-secondary ch-btn-sm">
@@ -272,11 +310,11 @@ export default function AgencyMonitorPage() {
                   </Link>
                   <button
                     type="button"
-                    onClick={() => openTalentModal('create')}
+                    onClick={openTalentModal}
                     className="ch-btn ch-btn-primary ch-btn-sm"
                   >
                     <UserPlus className="w-4 h-4" />
-                    Buat Akun Talent
+                    + Undang Talent
                   </button>
                 </div>
               }
@@ -300,7 +338,7 @@ export default function AgencyMonitorPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3.5 min-w-0">
                         <div className="relative shrink-0">
-                          <Avatar initials={t.avatarInitials} size="lg" seed={t.id} />
+                          <Avatar src={t.avatarUrl} initials={t.avatarInitials} name={t.name} size="lg" seed={t.id} />
                           <span
                             title={t.isAvailable ? 'Tersedia' : 'Sibuk'}
                             className={`absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-white ${
@@ -438,7 +476,9 @@ export default function AgencyMonitorPage() {
                     <div className="flex items-start justify-between gap-3 flex-wrap">
                       <div className="flex items-center gap-3 min-w-0">
                         <Avatar
+                          src={col.influencer?.avatarUrl}
                           initials={col.influencer?.avatarInitials || 'TR'}
+                          name={col.influencer?.name}
                           size="md"
                           seed={col.influencer?.id || col.id}
                         />
@@ -549,12 +589,8 @@ export default function AgencyMonitorPage() {
       <AgencyTalentModal
         open={talentModalOpen}
         onClose={() => setTalentModalOpen(false)}
-        initialMode={talentModalMode}
         sentInvites={sentInvites}
-        onSuccess={async (actionType) => {
-          await load();
-          if (actionType === 'create') setTab('roster');
-        }}
+        onSuccess={load}
       />
 
       <AgencyFeeModal

@@ -18,6 +18,7 @@ export default function SelectTalentModal({
   onClose,
   campaign,
   inviteToken = '',
+  defaultSelectedTalentId = null,
   onRecommended,
 }) {
   const { showToast } = useToast();
@@ -35,18 +36,27 @@ export default function SelectTalentModal({
     setLoading(true);
     setSelectedIds([]);
 
-    const campEndpoint = inviteToken
-      ? `/campaigns/${campaign.id}?inviteToken=${encodeURIComponent(inviteToken)}`
+    const effectiveToken = inviteToken || campaign.inviteToken || '';
+    const campEndpoint = effectiveToken
+      ? `/campaigns/${campaign.id}?inviteToken=${encodeURIComponent(effectiveToken)}`
       : `/campaigns/${campaign.id}`;
 
     Promise.all([apiFetch('/agency/talents'), apiFetch(campEndpoint)])
       .then(([talRes, campRes]) => {
         if (!active) return;
-        setTalents(talRes.talents || []);
+        const roster = talRes.talents || [];
+        setTalents(roster);
         const submitted = new Set(
           (campRes.campaign?.agencyCollaborations || []).map((c) => c.influencerId)
         );
         setAlreadySubmittedIds(submitted);
+
+        if (defaultSelectedTalentId) {
+          const reqId = Number(defaultSelectedTalentId);
+          if (roster.some((t) => Number(t.id) === reqId) && !submitted.has(reqId)) {
+            setSelectedIds([reqId]);
+          }
+        }
       })
       .catch((err) => {
         if (active) showToast(err.message, 'error');
@@ -58,7 +68,7 @@ export default function SelectTalentModal({
     return () => {
       active = false;
     };
-  }, [open, campaign?.id, inviteToken]);
+  }, [open, campaign?.id, inviteToken, defaultSelectedTalentId]);
 
   const toggle = (tid) => {
     if (alreadySubmittedIds.has(tid)) return;
@@ -71,12 +81,13 @@ export default function SelectTalentModal({
     if (!campaign?.id || selectedIds.length === 0) return;
     setSubmitting(true);
     try {
+      const effectiveToken = inviteToken || campaign.inviteToken || '';
       const res = await apiFetch('/collaborations/recommend', {
         method: 'POST',
         body: {
           campaignId: Number(campaign.id),
           talentIds: selectedIds,
-          ...(inviteToken ? { inviteToken } : {}),
+          ...(effectiveToken ? { inviteToken: effectiveToken } : {}),
         },
       });
       showToast(res.message);
@@ -156,7 +167,7 @@ export default function SelectTalentModal({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="relative shrink-0">
-                          <Avatar initials={t.avatarInitials} size="sm" seed={t.id} />
+                          <Avatar src={t.avatarUrl} initials={t.avatarInitials} name={t.name} size="sm" seed={t.id} />
                           <span
                             title={t.isAvailable ? 'Tersedia' : 'Sibuk'}
                             className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white ${
@@ -168,6 +179,9 @@ export default function SelectTalentModal({
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-extrabold text-sm text-[#30272D] truncate">{t.name}</span>
                             <span className="text-xs font-semibold text-[#7A2E4D]">@{t.username}</span>
+                            {defaultSelectedTalentId && Number(t.id) === Number(defaultSelectedTalentId) && (
+                              <span className="ch-badge ch-badge-pending text-[10px]">Meminta Diajukan</span>
+                            )}
                             <span className="ch-badge ch-badge-active text-[10px]">
                               {formatAgencyFeeLabel(t)}
                             </span>

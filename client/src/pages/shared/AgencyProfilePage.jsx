@@ -34,7 +34,7 @@ export default function AgencyProfilePage() {
       <div className="ch-card p-6 sm:p-7">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <Avatar initials={agency.avatarInitials} size="xl" seed={agency.id} />
+            <Avatar src={agency.avatarUrl} initials={agency.avatarInitials} name={agency.name} size="xl" seed={agency.id} />
             <div>
               <span className="ch-badge ch-badge-active mb-1.5">Agency / Management</span>
               <h1 className="text-2xl font-extrabold text-[#30272D]">{agency.name}</h1>
@@ -93,7 +93,7 @@ export default function AgencyProfilePage() {
                   className="group ch-card ch-card-interactive p-5 flex items-center justify-between gap-4"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <Avatar initials={t.avatarInitials} size="md" seed={t.id} />
+                    <Avatar src={t.avatarUrl} initials={t.avatarInitials} name={t.name} size="md" seed={t.id} />
                     <div className="min-w-0">
                       <h3 className="font-extrabold text-[#30272D] truncate">{t.name}</h3>
                       <p className="text-xs text-[#695862]">{t.category} · {t.city}</p>

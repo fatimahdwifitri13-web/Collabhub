@@ -14,10 +14,12 @@ import { apiFetch } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import {
   PLATFORMS,
+  formatCampaignKpiSummary,
   formatCampaignPriceShort,
   formatCompactNumber,
   formatDateID,
   formatRupiah,
+  getCampaignPlatforms,
   getCampaignPricingTag,
   normalizeSearchText,
 } from '../../lib/format';
@@ -52,7 +54,6 @@ export default function AgencyDiscoverPage() {
 
   // Modals (Zero page bounce!)
   const [talentModalOpen, setTalentModalOpen] = useState(false);
-  const [talentModalMode, setTalentModalMode] = useState('invite');
   const [preselectedCreator, setPreselectedCreator] = useState(null);
   const [selectTalentCampaign, setSelectTalentCampaign] = useState(null);
 
@@ -101,8 +102,7 @@ export default function AgencyDiscoverPage() {
     sentInvites.filter((inv) => inv.status === 'PENDING').map((inv) => inv.influencerId)
   );
 
-  const openInviteModal = (mode = 'invite', creator = null) => {
-    setTalentModalMode(mode);
+  const openInviteModal = (creator = null) => {
     setPreselectedCreator(creator);
     setTalentModalOpen(true);
   };
@@ -123,11 +123,11 @@ export default function AgencyDiscoverPage() {
         </div>
         <button
           type="button"
-          onClick={() => openInviteModal('invite', null)}
+          onClick={() => openInviteModal(null)}
           className="ch-btn ch-btn-primary ch-btn-sm shrink-0"
         >
           <UserPlus className="w-4 h-4" />
-          Undang Talent
+          + Undang Talent
         </button>
       </div>
 
@@ -303,7 +303,7 @@ export default function AgencyDiscoverPage() {
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <Link to={`/brands/${c.brand.id}`} className="flex items-center gap-3 min-w-0">
-                      <Avatar initials={c.brand.avatarInitials} size="md" seed={c.brand.id} />
+                      <Avatar src={c.brand.avatarUrl} initials={c.brand.avatarInitials} name={c.brand.name} size="md" seed={c.brand.id} />
                       <div className="min-w-0">
                         <div className="font-bold text-sm text-[#30272D] truncate">{c.brand.name}</div>
                         <div className="text-xs text-[#695862]">
@@ -320,8 +320,15 @@ export default function AgencyDiscoverPage() {
                   </div>
                   <h2 className="font-extrabold text-[#30272D]">{c.title}</h2>
                   <p className="text-xs text-[#695862] line-clamp-2">{c.brief}</p>
+                  <div className="flex items-center flex-wrap gap-1.5">
+                    {getCampaignPlatforms(c).map((plat) => (
+                      <span key={plat} className="ch-badge ch-badge-active text-[10px]">
+                        {plat}
+                      </span>
+                    ))}
+                  </div>
                   <div className="text-xs text-[#695862] tabular-nums">
-                    Target {formatCompactNumber(c.targetViews)} views · Tenggat {formatDateID(c.deadline)}
+                    {formatCampaignKpiSummary(c)} · Tenggat {formatDateID(c.deadline)}
                   </div>
                 </div>
 
@@ -353,15 +360,15 @@ export default function AgencyDiscoverPage() {
             <EmptyState
               icon={Users}
               title="Belum ada kreator Independent yang cocok"
-              description="Coba ubah kata kunci, longgarkan filter, atau buat akun talent baru untuk roster Anda."
+              description="Coba ubah kata kunci, longgarkan filter, atau cari kreator terdaftar melalui tombol Undang Talent."
               action={
                 <button
                   type="button"
-                  onClick={() => openInviteModal('create', null)}
+                  onClick={() => openInviteModal(null)}
                   className="ch-btn ch-btn-primary ch-btn-sm"
                 >
                   <UserPlus className="w-4 h-4" />
-                  Buat Akun Talent Baru
+                  + Undang Talent
                 </button>
               }
             />
@@ -383,7 +390,7 @@ export default function AgencyDiscoverPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3.5 min-w-0">
                           <div className="relative shrink-0">
-                            <Avatar initials={cr.avatarInitials} size="lg" seed={cr.id} />
+                            <Avatar src={cr.avatarUrl} initials={cr.avatarInitials} name={cr.name} size="lg" seed={cr.id} />
                             <span
                               title={cr.isAvailable ? 'Tersedia' : 'Sibuk'}
                               className={`absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-white ${
@@ -435,7 +442,7 @@ export default function AgencyDiscoverPage() {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => openInviteModal('invite', cr)}
+                          onClick={() => openInviteModal(cr)}
                           className="ch-btn ch-btn-primary flex-1 !py-2.5 text-xs"
                         >
                           <Send className="w-3.5 h-3.5" />
@@ -451,14 +458,13 @@ export default function AgencyDiscoverPage() {
         </div>
       )}
 
-      {/* Quick Invite / Create Talent Modal */}
+      {/* Quick Invite Talent Modal */}
       <AgencyTalentModal
         open={talentModalOpen}
         onClose={() => {
           setTalentModalOpen(false);
           setPreselectedCreator(null);
         }}
-        initialMode={talentModalMode}
         preselectedCreator={preselectedCreator}
         sentInvites={sentInvites}
         onSuccess={loadAll}

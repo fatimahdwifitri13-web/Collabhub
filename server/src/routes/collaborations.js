@@ -2,6 +2,7 @@ import express from 'express';
 import prisma from '../lib/prisma.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
+  agencyHasPrivateCampaignAccess,
   createNotification,
   formatCollaboration,
   isInfluencerRole,
@@ -13,7 +14,7 @@ const COLLAB_INCLUDE = {
   campaign: {
     include: {
       brand: {
-        select: { id: true, name: true, username: true, avatarInitials: true, category: true, city: true },
+        select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true, category: true, city: true },
       },
     },
   },
@@ -23,6 +24,7 @@ const COLLAB_INCLUDE = {
       name: true,
       username: true,
       avatarInitials: true,
+      avatarUrl: true,
       role: true,
       category: true,
       city: true,
@@ -39,6 +41,7 @@ const COLLAB_INCLUDE = {
       name: true,
       username: true,
       avatarInitials: true,
+      avatarUrl: true,
       agencyFeeType: true,
       defaultCommissionPct: true,
       agencyFixedFee: true,
@@ -126,7 +129,7 @@ router.get('/:id', requireAuth, async (req, res) => {
       const sibs = await prisma.collaboration.findMany({
         where: { campaignId: collab.campaignId, status: { in: [...IN_PROGRESS_STATUSES, 'COMPLETED'] } },
         include: {
-          influencer: { select: { id: true, name: true, avatarInitials: true, role: true, agencyId: true } },
+          influencer: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true, role: true, agencyId: true } },
           agency: { select: { id: true, name: true } },
         },
       });
@@ -339,11 +342,8 @@ router.post('/recommend', requireAuth, requireRole('AGENCY'), async (req, res) =
     if (!campaign) return res.status(404).json({ error: 'Campaign tidak ditemukan atau sudah ditutup.' });
 
     if (campaign.visibility === 'PRIVATE') {
-      const validToken =
-        Boolean(inviteToken) &&
-        campaign.inviteToken === inviteToken.trim() &&
-        campaign.inviteLinkActive;
-      if (!validToken) {
+      const hasAccess = await agencyHasPrivateCampaignAccess(req.user.id, campaign, inviteToken);
+      if (!hasAccess) {
         return res.status(403).json({ error: 'Campaign ini bersifat Private. Diperlukan tautan undangan aktif.' });
       }
     }
@@ -506,11 +506,18 @@ router.post('/:id/respond', requireAuth, async (req, res) => {
   }
 });
 
-// Influencer OR Managing Agency · Submit / Resubmit Content (preserves brandRevisionNote separation!)
+// Influencer ONLY · Submit / Resubmit Content (Agency is strictly read-only on content uploads!)
 router.post('/:id/submit-content', requireAuth, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { contentUrl, contentCaption = '' } = req.body;
+
+    if (req.user.role === 'AGENCY') {
+      return res.status(403).json({
+        error: 'Pengiriman atau revisi konten hanya dapat dilakukan langsung oleh kreator pelaksana.',
+      });
+    }
+
     if (!contentUrl?.trim()) {
       return res.status(400).json({ error: 'Tautan konten / draft wajib diisi.' });
     }
@@ -518,12 +525,11 @@ router.post('/:id/submit-content', requireAuth, async (req, res) => {
     const collab = await prisma.collaboration.findUnique({ where: { id }, include: COLLAB_INCLUDE });
     if (!collab) return res.status(404).json({ error: 'Kolaborasi tidak ditemukan.' });
 
-    const isCreator = req.user.id === collab.influencerId;
-    const isAgency =
-      req.user.role === 'AGENCY' &&
-      (collab.agencyId === req.user.id || collab.influencer.agencyId === req.user.id);
-    if (!isCreator && !isAgency) {
-      return res.status(403).json({ error: 'Hanya kreator atau agency manajemennya yang dapat mengirimkan konten.' });
+    const isCreator = isInfluencerRole(req.user.role) && req.user.id === collab.influencerId;
+    if (!isCreator) {
+      return res.status(403).json({
+        error: 'Pengiriman atau revisi konten hanya dapat dilakukan langsung oleh kreator pelaksana.',
+      });
     }
     if (!['ACTIVE', 'REVISION_REQUESTED', 'CONTENT_SUBMITTED'].includes(collab.status)) {
       return res.status(400).json({ error: 'Konten hanya dapat dikirim saat campaign dalam tahap produksi/revisi.' });
@@ -543,7 +549,7 @@ router.post('/:id/submit-content', requireAuth, async (req, res) => {
     await createNotification({
       userId: collab.campaign.brandId,
       title: 'Konten Baru Dikirim untuk Review',
-      message: `${collab.influencer.name}${isAgency ? ` (melalui ${req.user.name})` : ''} telah mengirimkan konten untuk campaign "${collab.campaign.title}".`,
+      message: `${collab.influencer.name} telah mengirimkan konten untuk campaign "${collab.campaign.title}".`,
       type: 'CONTENT_SUBMITTED',
       targetRoute: `/brand/campaigns/${collab.campaignId}/content`,
     });
@@ -680,9 +686,9 @@ router.post('/:id/submit-target-proof', requireAuth, async (req, res) => {
       targetProofNote = '',
     } = req.body;
 
-    const viewsNum = Number(achievedViews);
-    if (Number.isNaN(viewsNum) || viewsNum <= 0) {
-      return res.status(400).json({ error: 'Masukkan jumlah Views aktual yang valid.' });
+    const viewsNum = Number(achievedViews ?? 0);
+    if (Number.isNaN(viewsNum) || viewsNum < 0) {
+      return res.status(400).json({ error: 'Masukkan jumlah Views aktual yang valid (minimal 0).' });
     }
     if (!targetProofUrl.trim() && !targetProofImage.trim()) {
       return res.status(400).json({ error: 'Sertakan minimal tautan bukti insight atau unggah screenshot bukti pencapaian.' });

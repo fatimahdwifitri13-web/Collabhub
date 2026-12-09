@@ -20,6 +20,7 @@ const AGENCY_SELECT = {
   name: true,
   username: true,
   avatarInitials: true,
+  avatarUrl: true,
   city: true,
   category: true,
   bio: true,
@@ -37,6 +38,8 @@ router.get('/agencies', async (req, res) => {
         id: true,
         name: true,
         username: true,
+        avatarInitials: true,
+        avatarUrl: true,
         city: true,
         category: true,
         agencyFeeType: true,
@@ -65,6 +68,7 @@ router.post('/register', async (req, res) => {
       niche = '',
       city = '',
       bio = '',
+      avatarUrl = null,
       agencyId,
     } = req.body;
 
@@ -134,6 +138,8 @@ router.post('/register', async (req, res) => {
 
     const passwordHash = await bcrypt.hash(String(password), 10);
     const avatarInitials = getInitials(resolvedName);
+    const cleanAvatarUrl =
+      typeof avatarUrl === 'string' && avatarUrl.trim() ? avatarUrl.trim() : null;
 
     const user = await prisma.user.create({
       data: {
@@ -143,6 +149,7 @@ router.post('/register', async (req, res) => {
         name: resolvedName,
         username: finalUsername,
         avatarInitials,
+        avatarUrl: cleanAvatarUrl,
         bio: resolvedBio,
         category: resolvedCategory,
         city: String(city || '').trim() || 'Jakarta',

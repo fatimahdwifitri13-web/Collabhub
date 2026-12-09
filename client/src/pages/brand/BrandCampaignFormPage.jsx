@@ -14,13 +14,14 @@ import {
   RefreshCw,
   UserPlus,
   Search,
+  Check,
   CheckCircle2,
   Send,
   Link2,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
-import { CATEGORIES, formatCompactNumber, formatRupiah } from '../../lib/format';
+import { CATEGORIES, formatCompactNumber, formatRupiah, getCampaignPlatforms } from '../../lib/format';
 import Avatar from '../../components/Avatar';
 import StatusBadge from '../../components/StatusBadge';
 import Modal from '../../components/Modal';
@@ -79,11 +80,14 @@ export default function BrandCampaignFormPage() {
   const [title, setTitle] = useState('');
   const [brief, setBrief] = useState('');
   const [category, setCategory] = useState(CATEGORIES[0]);
-  const [platform, setPlatform] = useState('TikTok');
+  const [platforms, setPlatforms] = useState(['TikTok']);
   const [deliverables, setDeliverables] = useState('');
   const [minFollowers, setMinFollowers] = useState(25000);
   const [minEr, setMinEr] = useState(4.0);
   const [targetViews, setTargetViews] = useState(80000);
+  const [targetLikes, setTargetLikes] = useState(0);
+  const [targetComments, setTargetComments] = useState(0);
+  const [targetEr, setTargetEr] = useState(0);
 
   // Feature 1: Interactive Pricing Scheme
   const [pricingType, setPricingType] = useState('FIXED');
@@ -117,11 +121,15 @@ export default function BrandCampaignFormPage() {
       setTitle(c.title);
       setBrief(c.brief);
       setCategory(c.category);
-      setPlatform(c.platform);
+      const loadedPlats = getCampaignPlatforms(c);
+      setPlatforms(loadedPlats.length > 0 ? loadedPlats : ['TikTok']);
       setDeliverables(c.deliverables);
       setMinFollowers(c.minFollowers);
       setMinEr(c.minEr);
-      setTargetViews(c.targetViews);
+      setTargetViews(c.targetViews ?? 0);
+      setTargetLikes(c.targetLikes ?? 0);
+      setTargetComments(c.targetComments ?? 0);
+      setTargetEr(c.targetEr ?? 0);
       setPricingType(c.pricingType || 'FIXED');
       setRewardAmount(c.rewardAmount);
       setRewardMin(c.rewardMin ?? c.rewardAmount);
@@ -166,8 +174,25 @@ export default function BrandCampaignFormPage() {
     });
   };
 
+  const togglePlatform = (val) => {
+    setPlatforms((prev) => {
+      if (prev.includes(val)) {
+        if (prev.length <= 1) {
+          showToast('Minimal 1 platform harus dipilih untuk campaign.', 'error');
+          return prev;
+        }
+        return prev.filter((p) => p !== val);
+      }
+      return [...prev, val];
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (platforms.length === 0) {
+      showToast('Pilih minimal 1 platform untuk campaign ini.', 'error');
+      return;
+    }
     if (pricingType === 'RANGED' && Number(rewardMax) < Number(rewardMin)) {
       showToast('Harga maksimum harus lebih besar atau sama dengan harga minimum.', 'error');
       return;
@@ -180,11 +205,15 @@ export default function BrandCampaignFormPage() {
         title,
         brief,
         category,
-        platform,
+        platforms,
+        platform: platforms.join(' · '),
         deliverables,
-        minFollowers: Number(minFollowers),
-        minEr: Number(minEr),
-        targetViews: Number(targetViews),
+        minFollowers: Math.max(0, Number(minFollowers) || 0),
+        minEr: Math.max(0, Number(minEr) || 0),
+        targetViews: Math.max(0, Number(targetViews) || 0),
+        targetLikes: Math.max(0, Number(targetLikes) || 0),
+        targetComments: Math.max(0, Number(targetComments) || 0),
+        targetEr: Math.max(0, Number(targetEr) || 0),
         pricingType,
         rewardAmount: pricingType === 'FIXED' ? Number(rewardAmount) : Number(rewardMax),
         rewardMin: pricingType === 'RANGED' ? Number(rewardMin) : Number(rewardAmount),
@@ -272,7 +301,8 @@ export default function BrandCampaignFormPage() {
 
   if (loading) return <div className="ch-card p-8 text-center text-sm text-[#695862]">Memuat data campaign...</div>;
 
-  const activePlatformObj = PLATFORM_CARDS.find((p) => p.value === platform) || PLATFORM_CARDS[1];
+  const selectedPlatformCards = PLATFORM_CARDS.filter((p) => platforms.includes(p.value));
+  const combinedDeliverableChips = selectedPlatformCards.flatMap((p) => p.deliverables);
   const alreadyInvitedIds = new Set((savedCampaign?.collaborations || []).map((c) => c.influencerId));
 
   return (
@@ -345,39 +375,56 @@ export default function BrandCampaignFormPage() {
             />
           </div>
 
-          {/* Feature 1: Visual Platform Picker */}
+          {/* Multi-Select Platform Picker (1, 2, 3, or ALL platforms) */}
           <div className="space-y-2">
-            <label className="block text-xs font-bold text-[#695862] uppercase">Pilih Platform Utama</label>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
+                <label className="block text-xs font-bold text-[#695862] uppercase">Platform Campaign</label>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#F7D6D0] text-[#30272D] text-[11px] font-extrabold tabular-nums">
+                  {platforms.length} Platform Dipilih
+                </span>
+              </div>
+              <span className="text-[11px] font-medium text-[#695862]">
+                Bisa memilih lebih dari 1 platform sekaligus
+              </span>
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {PLATFORM_CARDS.map((p) => {
                 const Icon = p.icon;
-                const active = platform === p.value;
+                const active = platforms.includes(p.value);
                 return (
                   <button
                     key={p.value}
                     type="button"
-                    onClick={() => setPlatform(p.value)}
-                    className={`p-3 rounded-2xl border flex items-center justify-center gap-2 text-xs font-extrabold transition-all duration-150 active:scale-[0.98] ${
+                    aria-pressed={active}
+                    onClick={() => togglePlatform(p.value)}
+                    className={`relative p-3 rounded-2xl border flex items-center justify-center gap-2 text-xs font-extrabold transition-all duration-150 active:scale-[0.98] ${
                       active
                         ? 'bg-[#30272D] text-white border-[#30272D]'
-                        : 'bg-white text-[#30272D] border-[#EFDBE0] hover:border-[#3D2430]/35 hover:bg-[#FFFDFC]'
+                        : 'bg-white text-[#30272D] border-[#EFDBE0] hover:border-[#30272D]/40 hover:bg-[#FFFDFC]'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 ${active ? 'text-[#F7D6D0]' : 'text-[#7A2E4D]'}`} />
-                    {p.label}
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#F7D6D0]' : 'text-[#7A2E4D]'}`} />
+                    <span className="truncate">{p.label}</span>
+                    {active && (
+                      <span className="w-4 h-4 rounded-full bg-[#F7D6D0] text-[#30272D] flex items-center justify-center shrink-0 animate-pop-in">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Quick-Pick Deliverables Chips for selected platform */}
+          {/* Dynamic Quick-Pick Deliverables Chips across ALL selected platforms */}
           <div className="space-y-2">
             <label className="block text-xs font-bold text-[#695862] uppercase">
               Deliverables (Keluaran Konten)
             </label>
             <div className="flex flex-wrap gap-1.5">
-              {activePlatformObj.deliverables.map((chip) => (
+              {combinedDeliverableChips.map((chip) => (
                 <button
                   key={chip}
                   type="button"
@@ -393,7 +440,9 @@ export default function BrandCampaignFormPage() {
               required
               value={deliverables}
               onChange={(e) => setDeliverables(e.target.value)}
-              placeholder={`Klik chip di atas atau tulis keluaran ${activePlatformObj.label}...`}
+              placeholder={`Klik chip di atas atau tulis keluaran untuk ${selectedPlatformCards
+                .map((p) => p.label)
+                .join(', ')}...`}
               className="ch-input"
             />
           </div>
@@ -565,9 +614,9 @@ export default function BrandCampaignFormPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-[#695862] uppercase mb-1.5">Min. Followers</label>
+              <label className="block text-xs font-bold text-[#695862] uppercase mb-1.5">Min. Followers Kreator</label>
               <input
                 type="number"
                 min={0}
@@ -578,7 +627,7 @@ export default function BrandCampaignFormPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#695862] uppercase mb-1.5">Min. ER (%)</label>
+              <label className="block text-xs font-bold text-[#695862] uppercase mb-1.5">Min. ER Profil Kreator (%)</label>
               <input
                 type="number"
                 step="0.1"
@@ -589,16 +638,65 @@ export default function BrandCampaignFormPage() {
                 className="ch-input tabular-nums"
               />
             </div>
-            <div>
-              <label className="block text-xs font-bold text-[#695862] uppercase mb-1.5">Target Views</label>
-              <input
-                type="number"
-                min={1000}
-                required
-                value={targetViews}
-                onChange={(e) => setTargetViews(e.target.value)}
-                className="ch-input tabular-nums"
-              />
+          </div>
+
+          {/* Target Multi-KPI Konten (0 Diperbolehkan) */}
+          <div className="p-4 rounded-2xl bg-[#FAF0F2] border border-[#EFDBE0] space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label className="text-xs font-extrabold text-[#30272D] uppercase tracking-wide">
+                Target KPI Konten
+              </label>
+              <span className="text-[11px] font-semibold text-[#695862]">
+                Isi <strong className="text-[#30272D]">0</strong> pada metrik yang tidak ditargetkan.
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-[#695862] uppercase mb-1">Target Views</label>
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={targetViews}
+                  onChange={(e) => setTargetViews(e.target.value)}
+                  className="ch-input !bg-white tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#695862] uppercase mb-1">Target Likes</label>
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={targetLikes}
+                  onChange={(e) => setTargetLikes(e.target.value)}
+                  className="ch-input !bg-white tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#695862] uppercase mb-1">Target Komentar</label>
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={targetComments}
+                  onChange={(e) => setTargetComments(e.target.value)}
+                  className="ch-input !bg-white tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#695862] uppercase mb-1">Target ER (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={0}
+                  required
+                  value={targetEr}
+                  onChange={(e) => setTargetEr(e.target.value)}
+                  className="ch-input !bg-white tabular-nums"
+                />
+              </div>
             </div>
           </div>
 
@@ -735,7 +833,7 @@ export default function BrandCampaignFormPage() {
                 {savedCampaign.collaborations.map((col) => (
                   <div key={col.id} className="p-3.5 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <Avatar initials={col.influencer.avatarInitials} size="sm" seed={col.influencer.id} />
+                      <Avatar src={col.influencer.avatarUrl} initials={col.influencer.avatarInitials} name={col.influencer.name} size="sm" seed={col.influencer.id} />
                       <div className="min-w-0">
                         <div className="font-bold text-sm text-[#30272D] truncate">{col.influencer.name}</div>
                         <div className="text-xs text-[#695862]">
@@ -847,7 +945,7 @@ export default function BrandCampaignFormPage() {
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <Avatar initials={c.avatarInitials} size="sm" seed={c.id} />
+                      <Avatar src={c.avatarUrl} initials={c.avatarInitials} name={c.name} size="sm" seed={c.id} />
                       <div className="min-w-0">
                         <div className="font-bold text-sm text-[#30272D] truncate">
                           {c.name}{' '}

@@ -22,20 +22,10 @@ import {
   getRoleLabel,
   isInfluencerUser,
   isManagedUser,
+  sortCollabsByUrgency,
 } from '../../lib/format';
 import Avatar from '../../components/Avatar';
 import StatusBadge from '../../components/StatusBadge';
-
-function getUrgencyRank(col) {
-  if (col.status === 'REVISION_REQUESTED' || col.contentStatus === 'REVISION_REQUESTED') return 0;
-  if (col.status === 'TARGET_PROOF_SUBMITTED') return 1;
-  if (col.status === 'PENDING') return 2;
-  if (col.status === 'CONTENT_SUBMITTED') return 3;
-  if (col.status === 'AWAITING_TARGET_PROOF') return 4;
-  if (col.status === 'ACTIVE') return 5;
-  if (col.status === 'COMPLETED') return 6;
-  return 7;
-}
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -87,13 +77,7 @@ export default function DashboardPage() {
   const availableClaimAmount = payoutData?.summary?.availableToClaim || 0;
   const activeNeedsAttention = (isBrand && needReviewCount > 0) || (!isBrand && needRevisionCount > 0);
 
-  const sortedRecentCollabs = [...collabs]
-    .sort((a, b) => {
-      const rankDiff = getUrgencyRank(a) - getUrgencyRank(b);
-      if (rankDiff !== 0) return rankDiff;
-      return new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
-    })
-    .slice(0, 4);
+  const sortedRecentCollabs = sortCollabsByUrgency(collabs, user.role).slice(0, 4);
 
   return (
     <div className="space-y-6">
@@ -104,7 +88,7 @@ export default function DashboardPage() {
 
         <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            <Avatar initials={user.avatarInitials} size="lg" seed={user.id} className="ring-2 ring-[#F7D6D0]/40" />
+            <Avatar src={user.avatarUrl} initials={user.avatarInitials} name={user.name} size="lg" seed={user.id} className="ring-2 ring-[#F7D6D0]/40" />
             <div className="min-w-0">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#F7D6D0]">
                 <Sparkles className="w-3.5 h-3.5" />

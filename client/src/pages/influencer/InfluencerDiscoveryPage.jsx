@@ -5,9 +5,11 @@ import { apiFetch } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import {
   PLATFORMS,
+  formatCampaignKpiSummary,
   formatCampaignPriceShort,
   formatCompactNumber,
   formatDateID,
+  getCampaignPlatforms,
   getCampaignPricingTag,
 } from '../../lib/format';
 import Avatar from '../../components/Avatar';
@@ -139,7 +141,7 @@ export default function InfluencerDiscoveryPage() {
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <Link to={`/brands/${c.brand.id}`} className="flex items-center gap-3 min-w-0 group">
-                    <Avatar initials={c.brand.avatarInitials} size="md" seed={c.brand.id} />
+                    <Avatar src={c.brand.avatarUrl} initials={c.brand.avatarInitials} name={c.brand.name} size="md" seed={c.brand.id} />
                     <div className="min-w-0">
                       <div className="font-bold text-sm text-[#30272D] group-hover:underline truncate">
                         {c.brand.name}
@@ -160,10 +162,14 @@ export default function InfluencerDiscoveryPage() {
                   <p className="text-xs text-[#695862] mt-1 line-clamp-2">{c.brief}</p>
                 </div>
 
-                <div className="flex items-center flex-wrap gap-2 text-xs">
-                  <span className="ch-badge ch-badge-active">{c.platform}</span>
-                  <span className="text-[#695862] font-semibold">
-                    Target {formatCompactNumber(c.targetViews)} views
+                <div className="flex items-center flex-wrap gap-1.5 text-xs">
+                  {getCampaignPlatforms(c).map((plat) => (
+                    <span key={plat} className="ch-badge ch-badge-active">
+                      {plat}
+                    </span>
+                  ))}
+                  <span className="text-[#695862] font-semibold tabular-nums">
+                    {formatCampaignKpiSummary(c)}
                   </span>
                   <span className="text-[#E2B4BD]">•</span>
                   <span className="text-[#695862]">Tenggat {formatDateID(c.deadline)}</span>

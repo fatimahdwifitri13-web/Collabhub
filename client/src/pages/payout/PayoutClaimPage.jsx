@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Building, Smartphone, ShieldCheck, ChevronRight, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Check, Building, Smartphone, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -80,38 +80,69 @@ export default function PayoutClaimPage() {
           <ArrowLeft className="w-4 h-4 transition-transform duration-150 group-hover:-translate-x-1" />
           Payout
         </button>
-        <span className="ch-badge ch-badge-active">1 dari 2</span>
+        <span className="ch-badge ch-badge-active">2 dari 3 · Kirim Klaim</span>
       </div>
 
-      {/* Slim Horizontal 3-Step Indicator with Smooth Progress Track */}
-      <div className="rounded-2xl bg-white/85 border border-[#EFDBE0] px-3.5 py-2.5 space-y-2">
-        <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs">
-          <span className="inline-flex items-center gap-1.5 font-extrabold text-[#30272D]">
-            <span className="w-5 h-5 rounded-full bg-[#7A2E4D] text-white flex items-center justify-center text-[10px]">
-              1
-            </span>
-            Target tercapai
-          </span>
-          <ChevronRight className="w-3.5 h-3.5 text-[#E2B4BD] shrink-0" />
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[#695862]">
-            <span className="w-5 h-5 rounded-full bg-[#F7D6D0] text-[#30272D] flex items-center justify-center text-[10px] font-bold">
-              2
-            </span>
-            Klaim dikirim
-          </span>
-          <ChevronRight className="w-3.5 h-3.5 text-[#E2B4BD] shrink-0" />
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#858585]">
-            <span className="w-5 h-5 rounded-full bg-[#FAF0F2] text-[#858585] flex items-center justify-center text-[10px] font-bold">
-              3
-            </span>
-            Pencairan
+      {/* Unified 3-Step Perjalanan Payout Card */}
+      <div className="ch-card p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2 text-xs font-bold">
+          <span className="text-[#30272D]">Perjalanan Payout</span>
+          <span className="px-2.5 py-0.5 rounded-full bg-[#FAF0F2] text-[#7A2E4D] text-[11px] font-extrabold tabular-nums">
+            {submitting ? '2/3 tahap selesai' : '1/3 tahap selesai'}
           </span>
         </div>
+
         <div className="w-full h-1.5 rounded-full bg-[#F4E4E7] overflow-hidden">
           <div
             className="h-full rounded-full bg-gradient-to-r from-[#C98696] to-[#7A2E4D] transition-[width] duration-500 ease-out"
             style={{ width: submitting ? '66%' : '33%' }}
           />
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 pt-0.5">
+          <div className="flex items-start gap-2 min-w-0">
+            <span className="w-5 h-5 rounded-full bg-[#7A2E4D] text-white flex items-center justify-center shrink-0 mt-0.5">
+              <Check className="w-3 h-3 stroke-[3]" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] sm:text-xs font-bold text-[#30272D] leading-tight truncate">
+                Target tercapai
+              </div>
+              <div className="text-[10px] text-[#695862] mt-0.5 truncate">Terkonfirmasi</div>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2 min-w-0">
+            <span
+              className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-extrabold ${
+                submitting
+                  ? 'bg-[#7A2E4D] text-white'
+                  : 'bg-[#F7D6D0] text-[#30272D] border border-[#C87D87]'
+              }`}
+            >
+              {submitting ? <Check className="w-3 h-3 stroke-[3]" /> : '2'}
+            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] sm:text-xs font-bold text-[#30272D] leading-tight truncate">
+                Klaim dikirim
+              </div>
+              <div className="text-[10px] text-[#7A2E4D] font-semibold mt-0.5 truncate">
+                {submitting ? 'Mengirim...' : 'Tahap saat ini'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2 min-w-0">
+            <span className="w-5 h-5 rounded-full bg-[#FAF0F2] text-[#858585] border border-[#EFDBE0] flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-bold">
+              3
+            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] sm:text-xs font-semibold text-[#858585] leading-tight truncate">
+                Pencairan
+              </div>
+              <div className="text-[10px] text-[#858585] mt-0.5 truncate">Menunggu klaim</div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -150,8 +181,8 @@ export default function PayoutClaimPage() {
             </div>
             <div className="flex justify-between gap-2">
               <span className="text-[#695862]">Pencapaian Views</span>
-              <span className="font-bold text-[#30272D]">
-                {col.views.toLocaleString('id-ID')} / {col.campaign.targetViews.toLocaleString('id-ID')} views
+              <span className="font-bold text-[#30272D] tabular-nums">
+                {(col.achievedViews || col.views || 0).toLocaleString('id-ID')} / {col.campaign.targetViews.toLocaleString('id-ID')} views
               </span>
             </div>
             <div className="pt-2 border-t border-[#EFDBE0] flex justify-between">

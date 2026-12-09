@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Receipt, Copy } from 'lucide-react';
+import { ArrowLeft, Check, Receipt, Copy, Clock } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -35,6 +35,31 @@ export default function PayoutReceiptPage() {
   if (loading) return <div className="ch-card p-8 text-center text-sm text-[#695862]">Memuat bukti transaksi...</div>;
   if (!payout) return <EmptyState title="Bukti transaksi tidak ditemukan" />;
 
+  const isDisbursed = ['PROCESSED', 'DISBURSED', 'COMPLETED'].includes(payout.status);
+  const completedSteps = isDisbursed ? 3 : 2;
+  const progressPct = isDisbursed ? 100 : 66;
+
+  const journeySteps = [
+    {
+      num: 1,
+      title: 'Target tercapai',
+      subtitle: 'Terkonfirmasi Brand',
+      done: true,
+    },
+    {
+      num: 2,
+      title: 'Klaim dikirim',
+      subtitle: 'Data rekening valid',
+      done: true,
+    },
+    {
+      num: 3,
+      title: 'Pencairan',
+      subtitle: isDisbursed ? 'Berhasil dicairkan' : 'Sedang diproses',
+      done: isDisbursed,
+    },
+  ];
+
   return (
     <div className="max-w-xl mx-auto space-y-5">
       <div className="flex items-center justify-between">
@@ -42,24 +67,32 @@ export default function PayoutReceiptPage() {
           <ArrowLeft className="w-4 h-4 transition-transform duration-150 group-hover:-translate-x-1" />
           Payout
         </button>
-        <span className="ch-badge ch-badge-done">2 dari 2 · Bukti Digital</span>
+        <span className="ch-badge ch-badge-done">
+          {completedSteps} dari 3 · Bukti Digital
+        </span>
       </div>
 
-      {/* Plum Receipt Hero matching Figma Payout · Klaim dikirim.pdf */}
+      {/* Plum Receipt Hero */}
       <div className="ch-hero-plum p-7 text-center space-y-3">
-        <div className="w-16 h-16 mx-auto rounded-full bg-[#E2B4BD] text-[#30272D] flex items-center justify-center ring-8 ring-white/10">
+        <div className="w-16 h-16 mx-auto rounded-full bg-[#DCFCE7] text-[#166534] flex items-center justify-center ring-8 ring-white/10 animate-pop-in">
           <Check className="w-8 h-8 stroke-[3]" />
         </div>
         <div>
           <span className="inline-block px-3.5 py-1 rounded-full bg-white/15 text-[#F7D6D0] text-[11px] font-extrabold uppercase tracking-wider">
-            Klaim Terkirim
+            {isDisbursed ? 'Pencairan Berhasil' : 'Klaim Terkirim'}
           </span>
         </div>
-        <h1 className="text-lg font-bold text-[#EFDBE0]">Klaim berhasil dikirim!</h1>
-        <div className="text-4xl font-extrabold text-white tracking-tight">
+        <h1 className="text-lg font-bold text-[#EFDBE0]">
+          {isDisbursed ? 'Dana berhasil dicairkan!' : 'Klaim berhasil dikirim!'}
+        </h1>
+        <div className="text-4xl font-extrabold text-white tracking-tight tabular-nums">
           {formatRupiah(payout.netAmount)}
         </div>
-        <p className="text-xs text-[#EFDBE0]">Pencairan sedang diproses ke rekening tujuan Anda.</p>
+        <p className="text-xs text-[#EFDBE0]">
+          {isDisbursed
+            ? `Dana telah dicairkan ke ${payout.providerName} (${payout.accountNumber}).`
+            : 'Pencairan sedang diproses ke rekening tujuan Anda.'}
+        </p>
 
         <button
           type="button"
@@ -91,25 +124,60 @@ export default function PayoutReceiptPage() {
         </button>
       </div>
 
-      {/* 3-step progress bar: 2/3 tahap selesai */}
-      <div className="ch-card p-5 space-y-3">
-        <div className="flex items-center justify-between text-xs font-bold">
+      {/* Unified 3-Step Perjalanan Payout Card */}
+      <div className="ch-card p-5 space-y-3.5">
+        <div className="flex items-center justify-between gap-2 text-xs font-bold">
           <span className="text-[#30272D]">Perjalanan Payout</span>
-          <span className="text-[#7A2E4D]">2/3 tahap selesai</span>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+              isDisbursed
+                ? 'bg-[#DCFCE7] text-[#166534]'
+                : 'bg-[#FAF0F2] text-[#7A2E4D]'
+            }`}
+          >
+            {completedSteps}/3 tahap selesai
+          </span>
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div>
-            <div className="h-1.5 rounded-full bg-[#7A2E4D]" />
-            <div className="text-[11px] font-bold text-[#30272D] mt-1.5">Target tercapai</div>
-          </div>
-          <div>
-            <div className="h-1.5 rounded-full bg-[#7A2E4D]" />
-            <div className="text-[11px] font-bold text-[#30272D] mt-1.5">Klaim dikirim</div>
-          </div>
-          <div>
-            <div className="h-1.5 rounded-full bg-[#E2B4BD]" />
-            <div className="text-[11px] font-semibold text-[#695862] mt-1.5">Pencairan</div>
-          </div>
+
+        {/* Continuous Progress Track */}
+        <div className="w-full h-1.5 rounded-full bg-[#F4E4E7] overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-[width] duration-500 ease-out ${
+              isDisbursed
+                ? 'bg-[#166534]'
+                : 'bg-gradient-to-r from-[#C98696] to-[#7A2E4D]'
+            }`}
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+
+        {/* 3 Step Nodes */}
+        <div className="grid grid-cols-3 gap-2 pt-0.5">
+          {journeySteps.map((step) => (
+            <div key={step.num} className="flex items-start gap-2 min-w-0">
+              <span
+                className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-extrabold ${
+                  step.done
+                    ? isDisbursed
+                      ? 'bg-[#166534] text-white'
+                      : 'bg-[#7A2E4D] text-white'
+                    : 'bg-[#FAF0F2] text-[#7A2E4D] border border-[#E2B4BD]'
+                }`}
+              >
+                {step.done ? <Check className="w-3 h-3 stroke-[3]" /> : <Clock className="w-3 h-3" />}
+              </span>
+              <div className="min-w-0">
+                <div
+                  className={`text-[11px] sm:text-xs font-bold leading-tight truncate ${
+                    step.done ? 'text-[#30272D]' : 'text-[#695862]'
+                  }`}
+                >
+                  {step.title}
+                </div>
+                <div className="text-[10px] text-[#695862] mt-0.5 truncate">{step.subtitle}</div>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

@@ -38,7 +38,7 @@ export default function BrandProfilePage() {
       <div className="ch-card p-6 sm:p-7">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
           <div className="flex items-center gap-4">
-            <Avatar initials={brand.avatarInitials} size="xl" seed={brand.id} />
+            <Avatar src={brand.avatarUrl} initials={brand.avatarInitials} name={brand.name} size="xl" seed={brand.id} />
             <div>
               <span className="ch-badge ch-badge-active mb-1.5">Brand Resmi</span>
               <h1 className="text-2xl font-extrabold text-[#30272D]">{brand.name}</h1>

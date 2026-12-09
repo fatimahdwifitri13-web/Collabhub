@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Check, X, ArrowRight, Wallet, Receipt, AlertTriangle } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
-import { IN_PROGRESS_STATUSES, formatDateID, formatRupiah } from '../../lib/format';
+import { IN_PROGRESS_STATUSES, formatDateID, formatRupiah, sortCollabsByUrgency } from '../../lib/format';
 import Avatar from '../../components/Avatar';
 import StatusBadge from '../../components/StatusBadge';
 import EmptyState from '../../components/EmptyState';
@@ -70,10 +70,22 @@ export default function InfluencerMonitorPage() {
     }
   };
 
-  const pendingUndangan = collabs.filter((c) => c.status === 'PENDING' && c.initiatedBy === 'BRAND_INVITE');
-  const pendingPengajuan = collabs.filter((c) => c.status === 'PENDING' && c.initiatedBy !== 'BRAND_INVITE');
-  const berjalan = collabs.filter((c) => IN_PROGRESS_STATUSES.includes(c.status));
-  const selesai = collabs.filter((c) => c.status === 'COMPLETED');
+  const pendingUndangan = sortCollabsByUrgency(
+    collabs.filter((c) => c.status === 'PENDING' && c.initiatedBy === 'BRAND_INVITE'),
+    'INFLUENCER'
+  );
+  const pendingPengajuan = sortCollabsByUrgency(
+    collabs.filter((c) => c.status === 'PENDING' && c.initiatedBy !== 'BRAND_INVITE'),
+    'INFLUENCER'
+  );
+  const berjalan = sortCollabsByUrgency(
+    collabs.filter((c) => IN_PROGRESS_STATUSES.includes(c.status)),
+    'INFLUENCER'
+  );
+  const selesai = sortCollabsByUrgency(
+    collabs.filter((c) => c.status === 'COMPLETED'),
+    'INFLUENCER'
+  );
 
   const tabs = [
     { key: 'undangan', label: `Pending Undangan (${pendingUndangan.length})` },
@@ -141,16 +153,21 @@ export default function InfluencerMonitorPage() {
             const myPayout = (col.payouts || []).find((p) => p.recipientType === 'INFLUENCER');
             const brandNote = col.brandRevisionNote || col.revisionNote || '';
             const actionLink = getCreatorActionLink(col);
+            const isUrgentAction =
+              col.status === 'REVISION_REQUESTED' ||
+              col.status === 'ACTIVE' ||
+              col.status === 'AWAITING_TARGET_PROOF' ||
+              (col.status === 'COMPLETED' && !myPayout);
 
             return (
               <div
                 key={col.id}
                 style={{ '--stagger-i': Math.min(idx, 5) }}
-                className="ch-card ch-stagger p-5 space-y-3.5"
+                className={`ch-card ch-stagger p-5 space-y-3.5 ${isUrgentAction ? '!border-[#C87D87]' : ''}`}
               >
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-3 min-w-0">
-                    <Avatar initials={col.campaign.brand.avatarInitials} size="md" seed={col.campaign.brand.id} />
+                    <Avatar src={col.campaign.brand.avatarUrl} initials={col.campaign.brand.avatarInitials} name={col.campaign.brand.name} size="md" seed={col.campaign.brand.id} />
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-[#695862]">
                         {col.campaign.brand.name} · {col.campaign.platform}

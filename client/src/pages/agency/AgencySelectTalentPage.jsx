@@ -15,7 +15,8 @@ import EmptyState from '../../components/EmptyState';
 export default function AgencySelectTalentPage() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
-  const inviteToken = searchParams.get('inviteToken') || '';
+  const inviteToken = searchParams.get('inviteToken') || searchParams.get('token') || '';
+  const requestTalentId = searchParams.get('requestTalentId') ? Number(searchParams.get('requestTalentId')) : null;
   const navigate = useNavigate();
   const { showToast } = useToast();
 
@@ -31,12 +32,20 @@ export default function AgencySelectTalentPage() {
       : `/campaigns/${id}`;
     Promise.all([apiFetch(campEndpoint), apiFetch('/agency/talents')])
       .then(([campRes, talRes]) => {
-        setCampaign(campRes.campaign);
-        setTalents(talRes.talents || []);
+        const camp = campRes.campaign;
+        const roster = talRes.talents || [];
+        setCampaign(camp);
+        setTalents(roster);
+        if (requestTalentId) {
+          const submitted = new Set((camp?.agencyCollaborations || []).map((c) => c.influencerId));
+          if (roster.some((t) => Number(t.id) === requestTalentId) && !submitted.has(requestTalentId)) {
+            setSelectedIds([requestTalentId]);
+          }
+        }
       })
       .catch((err) => showToast(err.message, 'error'))
       .finally(() => setLoading(false));
-  }, [id, inviteToken]);
+  }, [id, inviteToken, requestTalentId]);
 
   const alreadySubmittedIds = new Set(
     (campaign?.agencyCollaborations || []).map((c) => c.influencerId)
@@ -56,12 +65,13 @@ export default function AgencySelectTalentPage() {
     }
     setSubmitting(true);
     try {
+      const effectiveToken = inviteToken || campaign?.inviteToken || '';
       const res = await apiFetch('/collaborations/recommend', {
         method: 'POST',
         body: {
           campaignId: Number(id),
           talentIds: selectedIds,
-          ...(inviteToken ? { inviteToken } : {}),
+          ...(effectiveToken ? { inviteToken: effectiveToken } : {}),
         },
       });
       showToast(res.message);
@@ -136,7 +146,7 @@ export default function AgencySelectTalentPage() {
                   }`}
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <Avatar initials={t.avatarInitials} size="md" seed={t.id} />
+                    <Avatar src={t.avatarUrl} initials={t.avatarInitials} name={t.name} size="md" seed={t.id} />
                     <div className="min-w-0">
                       <div className="font-extrabold text-[#30272D] flex items-center gap-2 flex-wrap">
                         <span>{t.name}</span>

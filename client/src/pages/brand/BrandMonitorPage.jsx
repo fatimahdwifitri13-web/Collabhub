@@ -26,29 +26,113 @@ import {
   formatRupiah,
   formatRupiahShort,
   getCampaignPricingTag,
+  sortCollabsByUrgency,
 } from '../../lib/format';
 import Avatar from '../../components/Avatar';
 import StatusBadge from '../../components/StatusBadge';
 import Modal from '../../components/Modal';
 import EmptyState from '../../components/EmptyState';
 
-function getProgressMeta(col) {
-  switch (col.status) {
-    case 'ACTIVE':
-      return { pct: 20, hint: 'Menunggu kreator mengirim draft konten', tab: 'konten', action: 'Lihat Detail' };
-    case 'REVISION_REQUESTED':
-      return { pct: 35, hint: 'Menunggu unggahan revisi dari kreator', tab: 'konten', action: 'Pantau Revisi' };
-    case 'CONTENT_SUBMITTED':
-      return { pct: 40, hint: 'Konten terkirim — siap direview Brand!', tab: 'konten', action: 'Review Konten' };
-    case 'AWAITING_TARGET_PROOF':
-      return { pct: 65, hint: 'Konten disetujui — menunggu bukti target KPI kreator', tab: 'pencapaian', action: 'Lihat Progres' };
-    case 'TARGET_PROOF_SUBMITTED':
-      return { pct: 85, hint: 'Bukti target terkirim — siap dikonfirmasi Brand!', tab: 'pencapaian', action: 'Konfirmasi Bukti Target' };
-    case 'COMPLETED':
-      return { pct: 100, hint: 'Target terkonfirmasi & selesai', tab: 'pencapaian', action: 'Lihat Pencapaian' };
-    default:
-      return { pct: 20, hint: 'Sedang diproses', tab: 'detail', action: 'Lihat Detail' };
+function groupCollaborationsByCampaign(collaborations, campaignsMap) {
+  const byCampaign = new Map();
+
+  for (const col of collaborations) {
+    if (!col?.campaignId) continue;
+    const isRunning = IN_PROGRESS_STATUSES.includes(col.status);
+    const isCompleted = col.status === 'COMPLETED';
+    if (!isRunning && !isCompleted) continue;
+
+    const cid = col.campaignId;
+    if (!byCampaign.has(cid)) {
+      const campInfo = campaignsMap.get(cid) || col.campaign || {};
+      byCampaign.set(cid, {
+        campaignId: cid,
+        campaign: campInfo,
+        items: [],
+        runningCount: 0,
+        completedCount: 0,
+        needContentReview: 0,
+        needTargetConfirm: 0,
+        needRevision: 0,
+        activeOrAwaitingCount: 0,
+        totalContract: 0,
+        totalViews: 0,
+        latestUpdatedAt: 0,
+      });
+    }
+
+    const group = byCampaign.get(cid);
+    group.items.push(col);
+    group.totalContract += Number(col.agreedReward || col.proposedReward || 0);
+    group.totalViews += Number(col.achievedViews || col.views || 0);
+
+    const ts = new Date(col.updatedAt || col.createdAt || 0).getTime();
+    if (ts > group.latestUpdatedAt) group.latestUpdatedAt = ts;
+
+    if (isRunning) group.runningCount += 1;
+    if (isCompleted) group.completedCount += 1;
+    if (col.status === 'CONTENT_SUBMITTED') group.needContentReview += 1;
+    else if (col.status === 'TARGET_PROOF_SUBMITTED') group.needTargetConfirm += 1;
+    else if (col.status === 'REVISION_REQUESTED') group.needRevision += 1;
+    else if (['ACTIVE', 'AWAITING_TARGET_PROOF'].includes(col.status)) group.activeOrAwaitingCount += 1;
   }
+
+  const runningGroups = [];
+  const completedGroups = [];
+
+  for (const group of byCampaign.values()) {
+    group.needActionCount = group.needContentReview + group.needTargetConfirm;
+    if (group.runningCount > 0) {
+      runningGroups.push(group);
+    } else if (group.completedCount > 0) {
+      completedGroups.push(group);
+    }
+  }
+
+  runningGroups.sort((a, b) => {
+    if (b.needActionCount !== a.needActionCount) return b.needActionCount - a.needActionCount;
+    if (b.needRevision !== a.needRevision) return b.needRevision - a.needRevision;
+    return b.latestUpdatedAt - a.latestUpdatedAt;
+  });
+
+  completedGroups.sort((a, b) => b.latestUpdatedAt - a.latestUpdatedAt);
+
+  return { runningGroups, completedGroups };
+}
+
+function buildRunningStatusSummary(group) {
+  const parts = [`${group.items.length} Kreator`];
+  if (group.needTargetConfirm > 0) parts.push(`${group.needTargetConfirm} Konfirmasi Bukti Target`);
+  if (group.needContentReview > 0) parts.push(`${group.needContentReview} Review Konten`);
+  if (group.needRevision > 0) parts.push(`${group.needRevision} Revisi`);
+  if (group.activeOrAwaitingCount > 0) parts.push(`${group.activeOrAwaitingCount} Berjalan`);
+  if (group.completedCount > 0) parts.push(`${group.completedCount} Selesai`);
+  return parts.join(' · ');
+}
+
+function getRunningActionBadge(group) {
+  if (group.needContentReview > 0 && group.needTargetConfirm > 0) {
+    return {
+      label: `${group.needContentReview} Butuh Review · ${group.needTargetConfirm} Konfirmasi Target`,
+      urgent: true,
+    };
+  }
+  if (group.needContentReview > 0) {
+    return {
+      label: `${group.needContentReview} Butuh Review`,
+      urgent: true,
+    };
+  }
+  if (group.needTargetConfirm > 0) {
+    return {
+      label: `${group.needTargetConfirm} Konfirmasi Target`,
+      urgent: true,
+    };
+  }
+  return {
+    label: 'Berjalan',
+    urgent: false,
+  };
 }
 
 export default function BrandMonitorPage() {
@@ -205,36 +289,58 @@ export default function BrandMonitorPage() {
     }
   };
 
-  // Counts (global for summary strip shortcuts & tab counts)
-  const allPending = collabs.filter((c) => c.status === 'PENDING');
-  const allActive = collabs.filter((c) => IN_PROGRESS_STATUSES.includes(c.status));
-  const allCompleted = collabs.filter((c) => c.status === 'COMPLETED');
-  const needReviewOrTargetCount = allActive.filter((c) =>
-    ['CONTENT_SUBMITTED', 'TARGET_PROOF_SUBMITTED'].includes(c.status)
-  ).length;
-  const openCampaignCount = campaigns.filter((c) => c.status === 'OPEN').length;
+  // Counts & Per-Campaign Grouping (1 Card = 1 Campaign on Berjalan & Selesai)
+  const allPending = useMemo(() => collabs.filter((c) => c.status === 'PENDING'), [collabs]);
+  const allActive = useMemo(
+    () => collabs.filter((c) => IN_PROGRESS_STATUSES.includes(c.status)),
+    [collabs]
+  );
+  const needReviewOrTargetCount = useMemo(
+    () => allActive.filter((c) => ['CONTENT_SUBMITTED', 'TARGET_PROOF_SUBMITTED'].includes(c.status)).length,
+    [allActive]
+  );
+  const openCampaignCount = useMemo(
+    () => campaigns.filter((c) => c.status === 'OPEN').length,
+    [campaigns]
+  );
 
-  const campaignCollabCountMap = useMemo(() => {
-    const map = {};
+  const campaignsMap = useMemo(() => {
+    const map = new Map();
     for (const camp of campaigns) {
-      map[camp.id] = camp.collaborationCount ?? 0;
+      map.set(camp.id, camp);
     }
     return map;
   }, [campaigns]);
 
-  // Filtered lists for Pending / Berjalan / Selesai
-  const filterByCampaign = (list) => {
-    if (selectedCampaignId === 'ALL') return list;
-    return list.filter((c) => String(c.campaignId) === String(selectedCampaignId));
-  };
+  const { runningGroups, completedGroups } = useMemo(
+    () => groupCollaborationsByCampaign(collabs, campaignsMap),
+    [collabs, campaignsMap]
+  );
 
-  const pendingList = useMemo(() => filterByCampaign(allPending), [collabs, selectedCampaignId]);
-  const activeList = useMemo(() => {
-    const base = filterByCampaign(allActive);
-    if (!onlyActionNeeded) return base;
-    return base.filter((c) => ['CONTENT_SUBMITTED', 'TARGET_PROOF_SUBMITTED'].includes(c.status));
-  }, [collabs, selectedCampaignId, onlyActionNeeded]);
-  const completedList = useMemo(() => filterByCampaign(allCompleted), [collabs, selectedCampaignId]);
+  // Filtered lists for Pending / Berjalan (per-campaign) / Selesai (per-campaign)
+  const pendingList = useMemo(() => {
+    const base =
+      selectedCampaignId === 'ALL'
+        ? allPending
+        : allPending.filter((c) => String(c.campaignId) === String(selectedCampaignId));
+    return sortCollabsByUrgency(base, 'BRAND');
+  }, [allPending, selectedCampaignId]);
+
+  const visibleRunningGroups = useMemo(() => {
+    let base = runningGroups;
+    if (selectedCampaignId !== 'ALL') {
+      base = base.filter((g) => String(g.campaignId) === String(selectedCampaignId));
+    }
+    if (onlyActionNeeded) {
+      base = base.filter((g) => g.needActionCount > 0);
+    }
+    return base;
+  }, [runningGroups, selectedCampaignId, onlyActionNeeded]);
+
+  const visibleCompletedGroups = useMemo(() => {
+    if (selectedCampaignId === 'ALL') return completedGroups;
+    return completedGroups.filter((g) => String(g.campaignId) === String(selectedCampaignId));
+  }, [completedGroups, selectedCampaignId]);
 
   const filteredCreators = creators.filter((cr) => {
     const q = creatorQuery.trim().replace(/^@+/, '').toLowerCase();
@@ -340,8 +446,8 @@ export default function BrandMonitorPage() {
       <div className="p-1.5 rounded-2xl bg-[#EFDBE0]/75 border border-[#E2B4BD]/60 flex gap-1.5 overflow-x-auto no-scrollbar">
         {[
           { key: 'pending', label: `Pending (${allPending.length})` },
-          { key: 'berjalan', label: `Berjalan (${allActive.length})` },
-          { key: 'selesai', label: `Selesai (${allCompleted.length})` },
+          { key: 'berjalan', label: `Berjalan (${runningGroups.length})` },
+          { key: 'selesai', label: `Selesai (${completedGroups.length})` },
           { key: 'campaigns', label: `Kelola Campaign (${campaigns.length})` },
         ].map((t) => (
           <button
@@ -436,7 +542,7 @@ export default function BrandMonitorPage() {
                     >
                       <div className="flex items-start justify-between gap-3 flex-wrap">
                         <div className="flex items-center gap-3">
-                          <Avatar initials={col.influencer.avatarInitials} size="md" seed={col.influencer.id} />
+                          <Avatar src={col.influencer.avatarUrl} initials={col.influencer.avatarInitials} name={col.influencer.name} size="md" seed={col.influencer.id} />
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
                               <Link
@@ -539,9 +645,9 @@ export default function BrandMonitorPage() {
               </div>
             )
           ) : tab === 'berjalan' ? (
-            activeList.length === 0 ? (
+            visibleRunningGroups.length === 0 ? (
               <EmptyState
-                title={onlyActionNeeded ? 'Tidak ada kiriman yang menunggu tindakan' : 'Belum ada kolaborasi berjalan'}
+                title={onlyActionNeeded ? 'Tidak ada campaign yang menunggu tindakan' : 'Belum ada campaign berjalan'}
                 description={
                   onlyActionNeeded
                     ? 'Semua konten dan bukti target KPI yang masuk sudah Anda tinjau.'
@@ -554,106 +660,193 @@ export default function BrandMonitorPage() {
                       onClick={() => setOnlyActionNeeded(false)}
                       className="ch-btn ch-btn-secondary ch-btn-sm"
                     >
-                      Tampilkan Semua Berjalan ({allActive.length})
+                      Tampilkan Semua Berjalan ({runningGroups.length})
                     </button>
                   ) : null
                 }
               />
             ) : (
+              /* 1 KARTU = 1 CAMPAIGN — TANPA PROGRESS BAR */
               <div className="space-y-3.5">
-                {activeList.map((col, idx) => {
-                  const meta = getProgressMeta(col);
-                  const totalOnCamp = campaignCollabCountMap[col.campaignId] || 1;
-                  const needsBrandAction = ['CONTENT_SUBMITTED', 'TARGET_PROOF_SUBMITTED'].includes(col.status);
+                {visibleRunningGroups.map((group, idx) => {
+                  const camp = group.campaign || {};
+                  const actionBadge = getRunningActionBadge(group);
+                  const visibleAvatars = group.items.slice(0, 4);
+                  const extraCount = Math.max(0, group.items.length - visibleAvatars.length);
 
                   return (
-                    <div
-                      key={col.id}
+                    <Link
+                      key={group.campaignId}
+                      to={`/brand/campaigns/${group.campaignId}/content`}
                       style={{ '--stagger-i': Math.min(idx, 5) }}
-                      className={`ch-card ch-stagger p-5 space-y-3 ${
-                        needsBrandAction ? '!border-[#C87D87]' : ''
+                      className={`group block ch-card ch-card-interactive ch-stagger p-5 space-y-3.5 ${
+                        actionBadge.urgent ? '!border-[#C87D87]' : ''
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-3 flex-wrap">
-                        <div className="min-w-0 space-y-1">
-                          {/* Direct Content Hub Shortcut right on the Campaign identity line */}
-                          <div className="flex items-center gap-2 text-xs text-[#695862] flex-wrap">
-                            <span>{col.campaign.platform}</span>
-                            <span>•</span>
-                            <Link
-                              to={`/brand/campaigns/${col.campaignId}/content`}
-                              className="font-bold text-[#7A2E4D] hover:underline inline-flex items-center gap-1"
-                            >
-                              {col.campaign.title} · Semua Kreator ({totalOnCamp}) →
-                            </Link>
-                          </div>
-
-                          <div className="flex items-center gap-2.5 pt-0.5">
-                            <Avatar initials={col.influencer.avatarInitials} size="sm" seed={col.influencer.id} />
-                            <div className="min-w-0">
-                              <div className="font-extrabold text-[#30272D] truncate">{col.influencer.name}</div>
-                              <div className="text-xs text-[#695862] tabular-nums">
-                                {col.agency ? col.agency.name : 'Independent'} ·{' '}
-                                <strong className="text-[#30272D]">{formatRupiah(col.agreedReward)}</strong>
-                              </div>
-                            </div>
-                          </div>
+                      {/* Top Row: Platform · Kategori + Status Tindakan Badge */}
+                      <div className="flex items-center justify-between gap-2.5 flex-wrap">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[#695862]">
+                          <span>{camp.platform || 'Platform'}</span>
+                          <span>·</span>
+                          <span>{camp.category || 'Campaign'}</span>
+                          {camp.visibility === 'PRIVATE' && (
+                            <>
+                              <span>·</span>
+                              <span className="inline-flex items-center gap-1 text-[#7A2E4D] font-bold">
+                                <Lock className="w-3 h-3" />
+                                Private
+                              </span>
+                            </>
+                          )}
                         </div>
-                        <StatusBadge status={col.status} contentStatus={col.contentStatus} />
-                      </div>
 
-                      <div className="ch-progress-track">
-                        <div className="ch-progress-fill" style={{ width: `${meta.pct}%` }} />
-                      </div>
-
-                      <div className="flex items-center justify-between text-xs text-[#695862] gap-2 flex-wrap">
-                        <span>{meta.hint}</span>
-                        <Link
-                          to={`/monitor/${col.id}?tab=${meta.tab}`}
-                          className="group font-bold text-[#30272D] hover:text-[#7A2E4D] inline-flex items-center gap-1"
+                        <span
+                          className={`ch-badge text-[11px] inline-flex items-center gap-1.5 ${
+                            actionBadge.urgent
+                              ? 'bg-[#FFE4E6] text-[#9F1239] border border-[#FECDD3]'
+                              : 'ch-badge-active'
+                          }`}
                         >
-                          {meta.action}{' '}
-                          <ArrowRight className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-1" />
-                        </Link>
+                          {actionBadge.urgent && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#9F1239] shrink-0" />
+                          )}
+                          {actionBadge.label}
+                        </span>
                       </div>
-                    </div>
+
+                      {/* Campaign Title */}
+                      <h3 className="font-extrabold text-base sm:text-lg text-[#30272D] leading-snug group-hover:text-[#7A2E4D] transition-colors">
+                        {camp.title || 'Campaign'}
+                      </h3>
+
+                      {/* Compact Creators Row: Stacked Avatars + Status Breakdown Text */}
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <div className="flex items-center -space-x-2 shrink-0">
+                          {visibleAvatars.map((col) => (
+                            <div
+                              key={col.id}
+                              className="rounded-full ring-2 ring-white"
+                              title={col.influencer?.name}
+                            >
+                              <Avatar
+                                src={col.influencer?.avatarUrl}
+                                initials={col.influencer?.avatarInitials || 'CR'}
+                                name={col.influencer?.name}
+                                size="sm"
+                                shape="circle"
+                                seed={col.influencer?.id || col.id}
+                              />
+                            </div>
+                          ))}
+                          {extraCount > 0 && (
+                            <div className="w-8 h-8 rounded-full bg-[#EFDBE0] text-[#30272D] text-[11px] font-extrabold flex items-center justify-center ring-2 ring-white tabular-nums">
+                              +{extraCount}
+                            </div>
+                          )}
+                        </div>
+
+                        <p className="text-xs sm:text-sm font-medium text-[#5D4C56] tabular-nums">
+                          {buildRunningStatusSummary(group)}
+                        </p>
+                      </div>
+
+                      {/* Footer (No Progress Bar): Total Contract + CTA */}
+                      <div className="pt-3 border-t border-[#EFDBE0] flex items-center justify-between gap-3 flex-wrap">
+                        <div className="text-xs text-[#695862] tabular-nums">
+                          Total Kontrak:{' '}
+                          <strong className="text-sm font-extrabold text-[#30272D]">
+                            {formatRupiah(group.totalContract)}
+                          </strong>
+                        </div>
+
+                        <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#7A2E4D] group-hover:text-[#30272D] transition-colors">
+                          Kelola Semua Kreator ({group.items.length})
+                          <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-1" />
+                        </span>
+                      </div>
+                    </Link>
                   );
                 })}
               </div>
             )
           ) : tab === 'selesai' ? (
-            completedList.length === 0 ? (
+            visibleCompletedGroups.length === 0 ? (
               <EmptyState
-                title="Belum ada kolaborasi selesai"
-                description="Kolaborasi yang telah dikonfirmasi pencapaian target KPI-nya akan tampil di sini."
+                title="Belum ada campaign selesai"
+                description="Campaign yang seluruh kolaborasi kreatornya telah dikonfirmasi pencapaian target KPI-nya akan tampil di sini."
               />
             ) : (
+              /* 1 KARTU = 1 CAMPAIGN SELESAI — TANPA PROGRESS BAR */
               <div className="space-y-3.5">
-                {completedList.map((col, idx) => {
-                  const paid = (col.payouts || []).some((p) => p.recipientType === 'INFLUENCER');
+                {visibleCompletedGroups.map((group, idx) => {
+                  const camp = group.campaign || {};
+                  const visibleAvatars = group.items.slice(0, 4);
+                  const extraCount = Math.max(0, group.items.length - visibleAvatars.length);
+
                   return (
                     <Link
-                      key={col.id}
-                      to={`/monitor/${col.id}?tab=pencapaian`}
+                      key={group.campaignId}
+                      to={`/brand/campaigns/${group.campaignId}/content`}
                       style={{ '--stagger-i': Math.min(idx, 5) }}
-                      className="block ch-card ch-card-interactive ch-stagger p-5 space-y-3"
+                      className="group block ch-card ch-card-interactive ch-stagger p-5 space-y-3.5"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <h3 className="font-extrabold text-[#30272D]">{col.campaign.title}</h3>
-                          <p className="text-xs text-[#695862] mt-0.5 tabular-nums">
-                            {col.influencer.name} · {(col.achievedViews || col.views || 0).toLocaleString('id-ID')} views · ER{' '}
-                            {col.achievedEr}%
-                          </p>
+                      <div className="flex items-center justify-between gap-2.5 flex-wrap">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[#695862]">
+                          <span>{camp.platform || 'Platform'}</span>
+                          <span>·</span>
+                          <span>{camp.category || 'Campaign'}</span>
                         </div>
                         <StatusBadge status="COMPLETED" contentStatus="APPROVED" />
                       </div>
-                      <div className="pt-3 border-t border-[#EFDBE0] flex items-center justify-between text-xs">
-                        <span className="font-extrabold text-[#30272D] tabular-nums">
-                          {formatRupiah(col.agreedReward)}
-                        </span>
-                        <span className={`font-bold ${paid ? 'text-[#166534]' : 'text-[#92400E]'}`}>
-                          {paid ? 'Reward sudah diklaim kreator ✓' : 'Reward siap diklaim kreator'}
+
+                      <h3 className="font-extrabold text-base sm:text-lg text-[#30272D] leading-snug group-hover:text-[#7A2E4D] transition-colors">
+                        {camp.title || 'Campaign'}
+                      </h3>
+
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <div className="flex items-center -space-x-2 shrink-0">
+                          {visibleAvatars.map((col) => (
+                            <div
+                              key={col.id}
+                              className="rounded-full ring-2 ring-white"
+                              title={col.influencer?.name}
+                            >
+                              <Avatar
+                                src={col.influencer?.avatarUrl}
+                                initials={col.influencer?.avatarInitials || 'CR'}
+                                name={col.influencer?.name}
+                                size="sm"
+                                shape="circle"
+                                seed={col.influencer?.id || col.id}
+                              />
+                            </div>
+                          ))}
+                          {extraCount > 0 && (
+                            <div className="w-8 h-8 rounded-full bg-[#DCFCE7] text-[#166534] text-[11px] font-extrabold flex items-center justify-center ring-2 ring-white tabular-nums">
+                              +{extraCount}
+                            </div>
+                          )}
+                        </div>
+
+                        <p className="text-xs sm:text-sm font-medium text-[#5D4C56] tabular-nums">
+                          {group.items.length} Kreator Selesai
+                          {group.totalViews > 0
+                            ? ` · ${group.totalViews.toLocaleString('id-ID')} total views`
+                            : ''}
+                        </p>
+                      </div>
+
+                      <div className="pt-3 border-t border-[#EFDBE0] flex items-center justify-between gap-3 flex-wrap">
+                        <div className="text-xs text-[#695862] tabular-nums">
+                          Total Nilai Kontrak:{' '}
+                          <strong className="text-sm font-extrabold text-[#30272D]">
+                            {formatRupiah(group.totalContract)}
+                          </strong>
+                        </div>
+
+                        <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#7A2E4D] group-hover:text-[#30272D] transition-colors">
+                          Lihat Hasil Kreator
+                          <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-1" />
                         </span>
                       </div>
                     </Link>
@@ -907,7 +1100,7 @@ export default function BrandMonitorPage() {
                             onChange={() => toggleCreatorSelection(cr.id)}
                             className="w-4 h-4 accent-[#30272D] shrink-0"
                           />
-                          <Avatar initials={cr.avatarInitials} size="sm" seed={cr.id} />
+                          <Avatar src={cr.avatarUrl} initials={cr.avatarInitials} name={cr.name} size="sm" seed={cr.id} />
                           <div className="min-w-0">
                             <div className="font-bold text-sm text-[#30272D] truncate">
                               {cr.name}{' '}

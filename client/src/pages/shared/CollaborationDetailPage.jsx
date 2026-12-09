@@ -22,17 +22,21 @@ import {
   RotateCcw,
   Lock,
   Layers,
+  Info,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import {
+  evaluateKpiMetric,
   formatAgencyFeeLabel,
+  formatCampaignKpiSummary,
   formatCampaignPrice,
-  formatCompactNumber,
   formatDateID,
+  formatKpiValue,
   formatRupiah,
+  getCampaignPlatforms,
   isInfluencerUser,
 } from '../../lib/format';
 import Avatar from '../../components/Avatar';
@@ -267,7 +271,8 @@ export default function CollaborationDetailPage() {
   const isAgency = user.role === 'AGENCY';
   const isInfluencer = isInfluencerUser(user);
 
-  const canSubmitContent = (isInfluencer || isAgency) && ['ACTIVE', 'REVISION_REQUESTED'].includes(collab.status);
+  // Strictly ONLY executing Influencer can submit/resubmit content (Agency is read-only on content!)
+  const canSubmitContent = isInfluencer && ['ACTIVE', 'REVISION_REQUESTED'].includes(collab.status);
   const canSubmitTargetProof = (isInfluencer || isAgency) && collab.status === 'AWAITING_TARGET_PROOF';
 
   const recipientType = isAgency ? 'AGENCY' : 'INFLUENCER';
@@ -278,11 +283,11 @@ export default function CollaborationDetailPage() {
     ((collab.initiatedBy === 'BRAND_INVITE' && (isInfluencer || isAgency)) ||
       (collab.initiatedBy !== 'BRAND_INVITE' && isBrand));
 
-  const targetViews = Math.max(collab.campaign.targetViews || 1, 1);
   const actualViews = collab.achievedViews || collab.views || 0;
   const actualLikes = collab.achievedLikes || collab.likes || 0;
   const actualComments = collab.achievedComments || collab.comments || 0;
-  const progressPct = Math.min(100, Math.round((actualViews / targetViews) * 100));
+  const actualEr = Number(collab.achievedEr || 0);
+  const kpiSummaryLabel = formatCampaignKpiSummary(collab.campaign, { prefix: '' });
 
   const revisionText = collab.brandRevisionNote || collab.revisionNote || '';
   const hasNegotiationInfo =
@@ -330,7 +335,7 @@ export default function CollaborationDetailPage() {
       {isAgency && collab.influencer && (
         <div className="p-3.5 sm:p-4 rounded-2xl bg-[#FAF0F2] border border-[#E2B4BD] flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3 min-w-0">
-            <Avatar initials={collab.influencer.avatarInitials} size="sm" seed={collab.influencer.id} />
+            <Avatar src={collab.influencer.avatarUrl} initials={collab.influencer.avatarInitials} name={collab.influencer.name} size="sm" seed={collab.influencer.id} />
             <div className="min-w-0">
               <div className="text-xs text-[#695862]">
                 Mengelola kolaborasi atas nama:{' '}
@@ -487,8 +492,8 @@ export default function CollaborationDetailPage() {
                 </div>
                 <div className="p-3.5 rounded-2xl bg-[#FAF0F2]">
                   <div className="text-[11px] font-bold text-[#695862] uppercase">Target KPI & Tenggat</div>
-                  <div className="text-sm font-bold text-[#30272D] mt-0.5">
-                    {formatCompactNumber(collab.campaign.targetViews)} views · {formatDateID(collab.campaign.deadline)}
+                  <div className="text-sm font-bold text-[#30272D] mt-0.5 tabular-nums">
+                    {kpiSummaryLabel} · {formatDateID(collab.campaign.deadline)}
                   </div>
                 </div>
               </div>
@@ -497,7 +502,7 @@ export default function CollaborationDetailPage() {
             {/* Assigned Talent & Agency Card */}
             <div className="ch-card p-5 flex items-center justify-between gap-4 flex-wrap">
               <div className="flex items-center gap-3.5">
-                <Avatar initials={collab.influencer.avatarInitials} size="md" seed={collab.influencer.id} />
+                <Avatar src={collab.influencer.avatarUrl} initials={collab.influencer.avatarInitials} name={collab.influencer.name} size="md" seed={collab.influencer.id} />
                 <div>
                   <div className="text-xs font-bold text-[#695862]">Kreator Pelaksana</div>
                   <Link to={`/creators/${collab.influencer.id}`} className="font-extrabold text-[#30272D] hover:underline">
@@ -584,6 +589,18 @@ export default function CollaborationDetailPage() {
               </div>
             )}
 
+            {/* Agency Read-Only Content Monitoring Banner */}
+            {isAgency && (
+              <div className="p-4 rounded-2xl bg-[#FAF0F2] border border-[#EFDBE0] flex items-start gap-3 text-xs text-[#5D4C56]">
+                <Info className="w-4 h-4 text-[#7A2E4D] shrink-0 mt-0.5" />
+                <p className="leading-relaxed">
+                  Pengunggahan konten dan pengiriman ulang revisi dilakukan langsung oleh akun kreator (
+                  <strong className="text-[#30272D]">{collab.influencer.name}</strong>). Agency dapat memantau tautan dan
+                  status review di halaman ini.
+                </p>
+              </div>
+            )}
+
             {/* EMPTY CONTENT STATE */}
             {!collab.contentUrl ? (
               canSubmitContent ? (
@@ -592,9 +609,7 @@ export default function CollaborationDetailPage() {
                     <span className="ch-badge ch-badge-active mb-2">Tahap 1 · Pengiriman Konten</span>
                     <h2 className="text-lg font-extrabold text-[#30272D]">Kirim Konten / Draft Publikasi</h2>
                     <p className="text-xs text-[#695862] mt-1">
-                      {isAgency
-                        ? `Anda dapat mengirimkan tautan draft konten atas nama talent ${collab.influencer.name}.`
-                        : 'Masukkan tautan video/postingan beserta caption agar Brand dapat melakukan peninjauan.'}
+                      Masukkan tautan video/postingan beserta caption agar Brand dapat melakukan peninjauan.
                     </p>
                   </div>
 
@@ -687,8 +702,12 @@ export default function CollaborationDetailPage() {
 
                 <div className="ch-card p-6 space-y-4">
                   <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="ch-badge ch-badge-neutral">{collab.campaign.platform}</span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {getCampaignPlatforms(collab.campaign).map((plat) => (
+                        <span key={plat} className="ch-badge ch-badge-neutral">
+                          {plat}
+                        </span>
+                      ))}
                       <StatusBadge status={collab.status} contentStatus={collab.contentStatus} />
                     </div>
                     <span className="text-xs text-[#695862]">Diperbarui {formatDateID(collab.updatedAt)}</span>
@@ -785,8 +804,8 @@ export default function CollaborationDetailPage() {
                       </div>
                       <div className="px-3.5 py-2 rounded-2xl bg-[#FAF0F2] border border-[#EFDBE0] text-right">
                         <div className="text-[10px] font-bold uppercase text-[#695862]">Target Campaign</div>
-                        <div className="text-sm font-extrabold text-[#30272D]">
-                          {formatCompactNumber(collab.campaign.targetViews)} views
+                        <div className="text-xs sm:text-sm font-extrabold text-[#30272D] tabular-nums">
+                          {kpiSummaryLabel}
                         </div>
                       </div>
                     </div>
@@ -799,11 +818,11 @@ export default function CollaborationDetailPage() {
                         <input
                           type="number"
                           required
-                          min={1}
+                          min={0}
                           value={proofForm.achievedViews}
                           onChange={(e) => setProofForm({ ...proofForm, achievedViews: e.target.value })}
-                          placeholder={String(collab.campaign.targetViews)}
-                          className="ch-input"
+                          placeholder={String(collab.campaign.targetViews || 0)}
+                          className="ch-input tabular-nums"
                         />
                       </div>
                       <div>
@@ -930,9 +949,9 @@ export default function CollaborationDetailPage() {
                       Menunggu Bukti Pencapaian Target dari {collab.influencer.name}
                     </div>
                     <p className="text-sm text-[#4A4A4A]">
-                      Konten telah disetujui. Kreator sedang mengejar target{' '}
-                      <strong>{collab.campaign.targetViews.toLocaleString('id-ID')} views</strong> dan akan mengunggah
-                      bukti pencapaian di sini untuk Anda verifikasi.
+                      Konten telah disetujui. Kreator sedang mengejar{' '}
+                      <strong className="tabular-nums">{formatCampaignKpiSummary(collab.campaign)}</strong> dan akan
+                      mengunggah bukti pencapaian di sini untuk Anda verifikasi.
                     </p>
                     <div className="p-3 rounded-2xl bg-[#FAF0F2] text-xs text-[#695862] flex items-center gap-2">
                       <Lock className="w-4 h-4 text-[#7A2E4D] shrink-0" />
@@ -955,8 +974,8 @@ export default function CollaborationDetailPage() {
                   <div>
                     <div className="font-bold text-[#30272D]">Tahap Target KPI & Payout Belum Terbuka</div>
                     <p className="text-xs mt-1">
-                      Pengiriman bukti pencapaian target ({formatCompactNumber(collab.campaign.targetViews)} views) akan
-                      terbuka setelah konten disetujui oleh Brand pada tab Konten.
+                      Pengiriman bukti pencapaian ({formatCampaignKpiSummary(collab.campaign)}) akan terbuka setelah
+                      konten disetujui oleh Brand pada tab Konten.
                     </p>
                   </div>
                 </div>
@@ -974,52 +993,94 @@ export default function CollaborationDetailPage() {
                   <StatusBadge status={collab.status} contentStatus={collab.contentStatus} />
                 </div>
 
-                {/* 4 KPI Metrics */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-4 rounded-2xl bg-[#FAF0F2]">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#695862]">
-                      <Eye className="w-3.5 h-3.5 text-[#7A2E4D]" /> Views
-                    </div>
-                    <div className="text-xl font-extrabold text-[#30272D] mt-1">
-                      {formatCompactNumber(actualViews)}
-                    </div>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-[#FAF0F2]">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#695862]">
-                      <Heart className="w-3.5 h-3.5 text-[#7A2E4D]" /> Likes
-                    </div>
-                    <div className="text-xl font-extrabold text-[#30272D] mt-1">
-                      {formatCompactNumber(actualLikes)}
-                    </div>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-[#FAF0F2]">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#695862]">
-                      <MessageCircle className="w-3.5 h-3.5 text-[#7A2E4D]" /> Komentar
-                    </div>
-                    <div className="text-xl font-extrabold text-[#30272D] mt-1">
-                      {formatCompactNumber(actualComments)}
-                    </div>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-[#F7D6D0]/70">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#30272D]">
-                      <Share2 className="w-3.5 h-3.5 text-[#7A2E4D]" /> ER Tercapai
-                    </div>
-                    <div className="text-xl font-extrabold text-[#30272D] mt-1">{collab.achievedEr}%</div>
-                  </div>
-                </div>
+                {/* 4 Integrated KPI Metric Boxes (Target comparison built directly inside each box) */}
+                {(() => {
+                  const metricCards = [
+                    {
+                      key: 'views',
+                      label: 'Views',
+                      icon: Eye,
+                      achievedText: formatKpiValue(actualViews),
+                      evalResult: evaluateKpiMetric(actualViews, collab.campaign.targetViews),
+                      bgClass: 'bg-[#FAF0F2]',
+                      labelClass: 'text-[#695862]',
+                    },
+                    {
+                      key: 'likes',
+                      label: 'Likes',
+                      icon: Heart,
+                      achievedText: formatKpiValue(actualLikes),
+                      evalResult: evaluateKpiMetric(actualLikes, collab.campaign.targetLikes),
+                      bgClass: 'bg-[#FAF0F2]',
+                      labelClass: 'text-[#695862]',
+                    },
+                    {
+                      key: 'comments',
+                      label: 'Komentar',
+                      icon: MessageCircle,
+                      achievedText: formatKpiValue(actualComments),
+                      evalResult: evaluateKpiMetric(actualComments, collab.campaign.targetComments),
+                      bgClass: 'bg-[#FAF0F2]',
+                      labelClass: 'text-[#695862]',
+                    },
+                    {
+                      key: 'er',
+                      label: 'ER Tercapai',
+                      icon: Share2,
+                      achievedText: formatKpiValue(actualEr, true),
+                      evalResult: evaluateKpiMetric(actualEr, collab.campaign.targetEr, { isPercent: true }),
+                      bgClass: 'bg-[#F7D6D0]/70',
+                      labelClass: 'text-[#30272D]',
+                    },
+                  ];
 
-                {/* KPI Target Progress Bar */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-[#695862]">Ketercapaian Target Views</span>
-                    <span className="text-[#30272D]">
-                      {actualViews.toLocaleString('id-ID')} / {collab.campaign.targetViews.toLocaleString('id-ID')} views ({progressPct}%)
-                    </span>
-                  </div>
-                  <div className="ch-progress-track">
-                    <div className="ch-progress-fill" style={{ width: `${progressPct}%` }} />
-                  </div>
-                </div>
+                  return (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {metricCards.map((m) => {
+                        const Icon = m.icon;
+                        const ev = m.evalResult;
+                        return (
+                          <div key={m.key} className={`p-4 rounded-2xl flex flex-col justify-between gap-2 ${m.bgClass}`}>
+                            <div>
+                              <div className={`flex items-center gap-1.5 text-xs font-bold ${m.labelClass}`}>
+                                <Icon className="w-3.5 h-3.5 text-[#7A2E4D] shrink-0" />
+                                <span>{m.label}</span>
+                              </div>
+                              <div className="mt-1.5 flex items-baseline gap-1 flex-wrap tabular-nums">
+                                <span className="text-xl font-extrabold text-[#30272D] leading-none">
+                                  {m.achievedText}
+                                </span>
+                                {ev.hasTarget && (
+                                  <span className="text-xs text-[#7A6670] font-normal">
+                                    / {ev.targetFormatted}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {ev.hasTarget ? (
+                              <div className="space-y-1">
+                                <div className="w-full h-1 rounded-full bg-[#E2B4BD]/50 overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-[width] duration-500 ease-out ${ev.barClass}`}
+                                    style={{ width: `${ev.barPct}%` }}
+                                  />
+                                </div>
+                                <div className={`text-[11px] font-bold leading-tight tabular-nums ${ev.textClass}`}>
+                                  {ev.statusText}
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="text-[11px] font-medium text-[#8C7680] leading-tight">
+                                Tanpa target
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
                 {/* Submitted Proof Evidence (URL, Screenshot, Note) */}
                 {(collab.targetProofUrl || collab.targetProofImage || collab.targetProofNote) && (
@@ -1134,7 +1195,8 @@ export default function CollaborationDetailPage() {
                 <div className="divide-y divide-[#EFDBE0]">
                   {siblings.map((s) => {
                     const sViews = s.achievedViews || s.views || 0;
-                    const pct = Math.min(100, Math.round((sViews / targetViews) * 100));
+                    const tViews = Number(collab.campaign.targetViews || 0);
+                    const sViewsEval = evaluateKpiMetric(sViews, tViews);
                     return (
                       <div key={s.id} className="py-3 flex items-center justify-between gap-3">
                         <div>
@@ -1145,9 +1207,11 @@ export default function CollaborationDetailPage() {
                             {s.agency ? s.agency.name : 'Independent'}
                           </div>
                         </div>
-                        <div className="text-right">
+                        <div className="text-right tabular-nums">
                           <div className="text-xs font-bold text-[#30272D]">
-                            {formatCompactNumber(sViews)} / {formatCompactNumber(targetViews)} ({pct}%)
+                            {sViewsEval.hasTarget
+                              ? `${formatKpiValue(sViews)} / ${sViewsEval.targetFormatted} (${sViewsEval.pct}%)`
+                              : `${formatKpiValue(sViews)} views · Tanpa target`}
                           </div>
                           <div className="mt-1">
                             <StatusBadge status={s.status} contentStatus={s.contentStatus} />

@@ -15,6 +15,7 @@ model User {
   name                 String
   username             String   @unique
   avatarInitials       String
+  avatarUrl            String?
   bio                  String   @default("")
   city                 String   @default("")
   category             String   @default("")
@@ -108,7 +109,10 @@ model Campaign {
   deliverables     String
   minFollowers     Int      @default(10000)
   minEr            Float    @default(3.0)
-  targetViews      Int      @default(50000)
+  targetViews      Int      @default(0)
+  targetLikes      Int      @default(0)
+  targetComments   Int      @default(0)
+  targetEr         Float    @default(0)
   pricingType      String   @default("FIXED") // FIXED | RANGED
   rewardAmount     Int
   rewardMin        Int?

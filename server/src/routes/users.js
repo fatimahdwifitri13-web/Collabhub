@@ -46,7 +46,7 @@ router.get('/creators', requireAuth, async (req, res) => {
     const creators = await prisma.user.findMany({
       where,
       include: {
-        agency: { select: { id: true, name: true, username: true, avatarInitials: true, city: true, category: true } },
+        agency: { select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true, city: true, category: true } },
         socialAccounts: true,
         portfolioItems: { orderBy: { createdAt: 'desc' } },
         rateCardItems: { orderBy: { price: 'asc' } },
@@ -108,7 +108,7 @@ router.get('/:id', requireAuth, async (req, res) => {
     const user = await prisma.user.findUnique({
       where: { id },
       include: {
-        agency: { select: { id: true, name: true, username: true, avatarInitials: true, city: true, category: true, bio: true, defaultCommissionPct: true } },
+        agency: { select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true, city: true, category: true, bio: true, defaultCommissionPct: true } },
         talents: {
           include: {
             socialAccounts: true,
@@ -178,13 +178,16 @@ router.put('/:userId/profile', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Anda tidak memiliki izin mengubah profil ini.' });
     }
 
-    const { name, bio, city, category, websiteUrl, isAvailable, avatarInitials } = req.body;
+    const { name, bio, city, category, websiteUrl, isAvailable, avatarInitials, avatarUrl } = req.body;
     const data = {};
     if (name !== undefined && name.trim()) {
       data.name = name.trim();
       data.avatarInitials = avatarInitials?.trim() ? avatarInitials.trim().slice(0, 3).toUpperCase() : getInitials(name.trim());
     } else if (avatarInitials !== undefined && avatarInitials.trim()) {
       data.avatarInitials = avatarInitials.trim().slice(0, 3).toUpperCase();
+    }
+    if (avatarUrl !== undefined) {
+      data.avatarUrl = typeof avatarUrl === 'string' && avatarUrl.trim() ? avatarUrl.trim() : null;
     }
     if (bio !== undefined) data.bio = bio;
     if (city !== undefined) data.city = city;
@@ -196,7 +199,7 @@ router.put('/:userId/profile', requireAuth, async (req, res) => {
       where: { id: targetId },
       data,
       include: {
-        agency: { select: { id: true, name: true, username: true, avatarInitials: true, defaultCommissionPct: true } },
+        agency: { select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true, defaultCommissionPct: true } },
         socialAccounts: true,
         portfolioItems: { orderBy: { createdAt: 'desc' } },
         rateCardItems: { orderBy: { price: 'asc' } },

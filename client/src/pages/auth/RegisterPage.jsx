@@ -18,6 +18,7 @@ import { useToast } from '../../context/ToastContext';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { CATEGORIES } from '../../lib/format';
 import CollabHubLogo from '../../components/CollabHubLogo';
+import AvatarUploader from '../../components/AvatarUploader';
 
 const STEPS = [
   { num: 1, label: 'Akses' },
@@ -89,6 +90,7 @@ export default function RegisterPage() {
   const [showPass, setShowPass] = useState(false);
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState(null);
   const [city, setCity] = useState('Jakarta');
   const [role, setRole] = useState('INFLUENCER');
   const [category, setCategory] = useState(CATEGORIES[0]);
@@ -176,6 +178,7 @@ export default function RegisterPage() {
         email: email.trim(),
         password,
         ...(username.trim() ? { username: username.trim().replace(/^@+/, '') } : {}),
+        ...(avatarUrl ? { avatarUrl } : {}),
         category: skipOptional ? CATEGORIES[0] : category,
         city: city.trim() || 'Jakarta',
       };
@@ -382,6 +385,16 @@ export default function RegisterPage() {
                           Tulis nama yang ingin ditampilkan pada profil Brand, Influencer, atau Agency kamu.
                         </p>
                       </div>
+
+                      <AvatarUploader
+                        compact
+                        label="Foto Profil (Opsional)"
+                        value={avatarUrl}
+                        name={name || 'CH'}
+                        seed={name.length}
+                        onChange={setAvatarUrl}
+                        onRemove={() => setAvatarUrl(null)}
+                      />
 
                       <div
                         key={`name-${shakeFields.name ? shakeSeq : 0}`}

@@ -86,14 +86,86 @@ export function formatFeeDescription({ agencyFeeType = 'PERCENTAGE', commissionP
   return `Komisi ${Number(commissionPct) || 0}%`;
 }
 
+export function parseCampaignPlatforms(input) {
+  let rawList = [];
+  if (Array.isArray(input)) {
+    rawList = input;
+  } else if (typeof input === 'string' && input.trim()) {
+    rawList = input.split(/\s*(?:·|,|\||\+|\/(?=\s*(?:Instagram|TikTok|YouTube|X)))\s*/i);
+  }
+  const seen = new Set();
+  const result = [];
+  for (const item of rawList) {
+    let val = String(item || '').trim();
+    if (!val) continue;
+    if (/^x(\s*\/\s*twitter)?$/i.test(val) || /^twitter$/i.test(val)) val = 'X';
+    else if (/^instagram$/i.test(val)) val = 'Instagram';
+    else if (/^tiktok$/i.test(val)) val = 'TikTok';
+    else if (/^youtube$/i.test(val)) val = 'YouTube';
+    const key = val.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(val);
+    }
+  }
+  return result;
+}
+
+export async function agencyHasPrivateCampaignAccess(agencyId, campaign, rawToken = '') {
+  if (!campaign) return false;
+  if (campaign.visibility !== 'PRIVATE') return true;
+
+  const token = String(rawToken || '').trim();
+  if (token && campaign.inviteToken && campaign.inviteToken === token && campaign.inviteLinkActive !== false) {
+    return true;
+  }
+
+  // Check if any collaboration involves this agency or one of its talents
+  const collabMatch = await prisma.collaboration.findFirst({
+    where: {
+      campaignId: campaign.id,
+      OR: [{ agencyId }, { influencer: { agencyId } }],
+    },
+    select: { id: true },
+  });
+  if (collabMatch) return true;
+
+  // Check if a talent in this agency's roster sent a coordination/recommendation request for this private campaign
+  const routePatterns = [
+    `/campaigns/${campaign.id}`,
+    `/agency/campaigns/${campaign.id}/select-talent`,
+  ];
+  if (campaign.inviteToken) {
+    routePatterns.push(`/campaigns/invite/${campaign.inviteToken}`);
+  }
+
+  const notifMatch = await prisma.notification.findFirst({
+    where: {
+      userId: agencyId,
+      type: 'COORDINATION',
+      OR: routePatterns.map((p) => ({ targetRoute: { contains: p } })),
+    },
+    select: { id: true },
+  });
+  return Boolean(notifMatch);
+}
+
 export function formatCampaignPricing(campaign) {
   if (!campaign) return campaign;
   const pricingType = campaign.pricingType || 'FIXED';
   const reward = campaign.rewardAmount ?? 0;
   const rewardMin = pricingType === 'RANGED' ? (campaign.rewardMin ?? reward) : reward;
   const rewardMax = pricingType === 'RANGED' ? (campaign.rewardMax ?? reward) : reward;
+  const platforms = parseCampaignPlatforms(campaign.platforms?.length ? campaign.platforms : campaign.platform);
+  const resolvedPlatforms = platforms.length > 0 ? platforms : ['Instagram'];
   return {
     ...campaign,
+    platforms: resolvedPlatforms,
+    platform: resolvedPlatforms.join(' · '),
+    targetViews: Math.max(0, Number(campaign.targetViews ?? 0)),
+    targetLikes: Math.max(0, Number(campaign.targetLikes ?? 0)),
+    targetComments: Math.max(0, Number(campaign.targetComments ?? 0)),
+    targetEr: Math.max(0, Number(campaign.targetEr ?? 0)),
     pricingType,
     reward,
     rewardMin,

@@ -34,7 +34,7 @@ export default function StatusBadge({ status, contentStatus }) {
           {status === 'OPEN'
             ? 'Terbuka'
             : status === 'PROCESSED'
-            ? 'Diproses'
+            ? 'Dicairkan'
             : status === 'ACCEPTED'
             ? 'Diterima'
             : 'Disetujui'}

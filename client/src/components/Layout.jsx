@@ -190,20 +190,15 @@ export default function Layout({ children }) {
                     : 'border-[#EFDBE0] hover:border-[#3D2430]/35 hover:bg-[#FFFDFC]'
                 }`}
               >
-                {user.avatarUrl ? (
-                  <img
-                    src={user.avatarUrl}
-                    alt={user.name}
-                    className="w-7 h-7 rounded-full object-cover border border-[#EFDBE0] shrink-0"
-                  />
-                ) : (
-                  <Avatar
-                    initials={user.avatarInitials}
-                    size="xs"
-                    seed={user.id}
-                    className="!rounded-full border border-[#EFDBE0]/80"
-                  />
-                )}
+                <Avatar
+                  src={user.avatarUrl}
+                  initials={user.avatarInitials}
+                  name={user.name}
+                  size="xs"
+                  shape="circle"
+                  seed={user.id}
+                  className="border border-[#EFDBE0]/80"
+                />
                 <span className="hidden sm:inline text-xs font-bold text-[#30272D] max-w-[132px] truncate">
                   {user.name}
                 </span>
@@ -219,20 +214,15 @@ export default function Layout({ children }) {
                 >
                   {/* Mini Profile Header */}
                   <div className="px-4 py-3 border-b border-[#EFDBE0] flex items-center gap-3">
-                    {user.avatarUrl ? (
-                      <img
-                        src={user.avatarUrl}
-                        alt={user.name}
-                        className="w-10 h-10 rounded-full object-cover border border-[#EFDBE0] shrink-0"
-                      />
-                    ) : (
-                      <Avatar
-                        initials={user.avatarInitials}
-                        size="sm"
-                        seed={user.id}
-                        className="!rounded-full shrink-0"
-                      />
-                    )}
+                    <Avatar
+                      src={user.avatarUrl}
+                      initials={user.avatarInitials}
+                      name={user.name}
+                      size="sm"
+                      shape="circle"
+                      seed={user.id}
+                      className="shrink-0"
+                    />
                     <div className="min-w-0">
                       <div className="font-extrabold text-sm text-[#30272D] truncate">{user.name}</div>
                       <div className="text-[11px] text-[#858585] truncate">@{user.username}</div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Calendar,
@@ -18,10 +18,12 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import {
   formatAgencyFeeLabel,
+  formatCampaignKpiSummary,
   formatCampaignPrice,
   formatCompactNumber,
   formatDateID,
   formatRupiah,
+  getCampaignPlatforms,
   getCampaignPricingTag,
   isInfluencerUser,
   isManagedUser,
@@ -34,6 +36,8 @@ import SelectTalentModal from '../../components/SelectTalentModal';
 
 export default function CampaignBriefPage({ viaInviteToken = false }) {
   const { id, token } = useParams();
+  const [searchParams] = useSearchParams();
+  const requestTalentId = searchParams.get('requestTalentId') ? Number(searchParams.get('requestTalentId')) : null;
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -53,6 +57,7 @@ export default function CampaignBriefPage({ viaInviteToken = false }) {
   const [coordinating, setCoordinating] = useState(false);
   const [coordinated, setCoordinated] = useState(false);
   const [selectTalentOpen, setSelectTalentOpen] = useState(false);
+  const [requestingTalent, setRequestingTalent] = useState(null);
 
   const load = async () => {
     setLoadError('');
@@ -76,6 +81,19 @@ export default function CampaignBriefPage({ viaInviteToken = false }) {
   const isManaged = isManagedUser(user);
   const isIndependent = isInfluencer && !isManaged;
   const isAgency = user?.role === 'AGENCY';
+
+  useEffect(() => {
+    if (!isAgency || !requestTalentId) {
+      setRequestingTalent(null);
+      return;
+    }
+    apiFetch('/agency/talents')
+      .then((res) => {
+        const match = (res.talents || []).find((t) => Number(t.id) === Number(requestTalentId));
+        setRequestingTalent(match || null);
+      })
+      .catch(() => setRequestingTalent(null));
+  }, [isAgency, requestTalentId]);
 
   const selectedRateCard = (user?.rateCardItems || []).find(
     (rc) => String(rc.id) === String(selectedRateCardId)
@@ -164,9 +182,15 @@ export default function CampaignBriefPage({ viaInviteToken = false }) {
     e.preventDefault();
     setCoordinating(true);
     try {
+      const effectiveToken = viaInviteToken && token ? token : campaign.inviteToken || '';
       const res = await apiFetch('/agency/coordinate', {
         method: 'POST',
-        body: { campaignId: campaign.id, note: coordNote },
+        body: {
+          campaignId: campaign.id,
+          talentId: user?.id,
+          ...(effectiveToken ? { inviteToken: effectiveToken } : {}),
+          note: coordNote,
+        },
       });
       setCoordinated(true);
       setCoordNote('');
@@ -229,7 +253,11 @@ export default function CampaignBriefPage({ viaInviteToken = false }) {
               )}
             </span>
           )}
-          <span className="ch-badge ch-badge-neutral">{campaign.platform}</span>
+          {getCampaignPlatforms(campaign).map((plat) => (
+            <span key={plat} className="ch-badge ch-badge-neutral">
+              {plat}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -237,7 +265,7 @@ export default function CampaignBriefPage({ viaInviteToken = false }) {
       <Link to={`/brands/${campaign.brand.id}`} className="block ch-card ch-card-interactive p-5">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <Avatar initials={campaign.brand.avatarInitials} size="lg" seed={campaign.brand.id} />
+            <Avatar src={campaign.brand.avatarUrl} initials={campaign.brand.avatarInitials} name={campaign.brand.name} size="lg" seed={campaign.brand.id} />
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wide text-[#695862]">Penyelenggara Brand</span>
               <h2 className="font-extrabold text-base text-[#30272D]">{campaign.brand.name}</h2>
@@ -301,8 +329,8 @@ export default function CampaignBriefPage({ viaInviteToken = false }) {
             <div className="flex items-center gap-1.5 text-xs font-bold text-[#695862]">
               <Target className="w-3.5 h-3.5 text-[#7A2E4D]" /> Target KPI
             </div>
-            <div className="text-sm font-extrabold text-[#30272D] mt-1">
-              {formatCompactNumber(campaign.targetViews)} Views
+            <div className="text-sm font-extrabold text-[#30272D] mt-1 tabular-nums">
+              {formatCampaignKpiSummary(campaign, { prefix: '' })}
             </div>
           </div>
           <div className="p-4 rounded-2xl border border-[#EFDBE0]">
@@ -448,6 +476,16 @@ export default function CampaignBriefPage({ viaInviteToken = false }) {
             </div>
           ) : isAgency ? (
             <div className="space-y-3">
+              {requestTalentId && (
+                <div className="p-4 rounded-2xl bg-[#F7D6D0]/55 border border-[#E2B4BD] text-xs sm:text-sm text-[#30272D] flex items-start gap-2.5 animate-fade-up">
+                  <Info className="w-4 h-4 text-[#7A2E4D] shrink-0 mt-0.5" />
+                  <div>
+                    Talent binaan Anda (
+                    <strong>{requestingTalent ? requestingTalent.name : `Talent #${requestTalentId}`}</strong>) meminta
+                    untuk diajukan ke {campaign.visibility === 'PRIVATE' ? 'campaign private' : 'campaign'} ini.
+                  </div>
+                </div>
+              )}
               {campaign.agencyCollaborations?.length > 0 && (
                 <div className="text-xs font-semibold text-[#695862] bg-[#FAF0F2] px-4 py-2.5 rounded-2xl">
                   Sudah ada <strong>{campaign.agencyCollaborations.length} talent</strong> dari roster Anda yang
@@ -460,7 +498,9 @@ export default function CampaignBriefPage({ viaInviteToken = false }) {
                 className="ch-btn ch-btn-primary w-full py-3.5"
               >
                 <Users className="w-4 h-4" />
-                Ajukan / Rekomendasikan Talent
+                {requestingTalent
+                  ? `Rekomendasikan ${requestingTalent.name} / Pilih Talent`
+                  : 'Ajukan / Rekomendasikan Talent'}
               </button>
             </div>
           ) : null}
@@ -472,7 +512,8 @@ export default function CampaignBriefPage({ viaInviteToken = false }) {
         open={selectTalentOpen}
         onClose={() => setSelectTalentOpen(false)}
         campaign={campaign}
-        inviteToken={viaInviteToken ? token || '' : ''}
+        inviteToken={viaInviteToken ? token || '' : campaign.inviteToken || ''}
+        defaultSelectedTalentId={requestTalentId}
         onRecommended={load}
       />
 

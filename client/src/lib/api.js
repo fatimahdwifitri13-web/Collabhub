@@ -32,3 +32,24 @@ export async function apiFetch(path, options = {}) {
   }
   return data;
 }
+
+export async function uploadAvatarFile(file) {
+  const token = getStoredToken();
+  const formData = new FormData();
+  formData.append('avatar', file);
+
+  const res = await fetch('/api/upload/avatar', {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || 'Gagal mengunggah foto profil.');
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}

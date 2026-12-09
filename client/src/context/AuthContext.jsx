@@ -55,6 +55,14 @@ export function AuthProvider({ children }) {
     return data;
   };
 
+  const updateUser = useCallback((patchOrUser) => {
+    setUser((prev) => {
+      if (!patchOrUser) return prev;
+      if (typeof patchOrUser === 'function') return patchOrUser(prev);
+      return prev ? { ...prev, ...patchOrUser } : patchOrUser;
+    });
+  }, []);
+
   const logout = async () => {
     try {
       await apiFetch('/auth/logout', { method: 'POST' });
@@ -77,6 +85,7 @@ export function AuthProvider({ children }) {
         register,
         logout,
         refreshUser,
+        updateUser,
       }}
     >
       {children}

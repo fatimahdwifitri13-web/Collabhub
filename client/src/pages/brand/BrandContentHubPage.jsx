@@ -18,11 +18,14 @@ import {
 import { apiFetch } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import {
+  evaluateKpiMetric,
+  formatCampaignKpiSummary,
   formatCampaignPriceShort,
-  formatCompactNumber,
   formatDateID,
+  formatKpiValue,
   formatRupiah,
   getCampaignPricingTag,
+  getCollabUrgencyRank,
 } from '../../lib/format';
 import Avatar from '../../components/Avatar';
 import StatusBadge from '../../components/StatusBadge';
@@ -54,15 +57,26 @@ const STATUS_PILLS = [
   },
 ];
 
-const ACTION_PRIORITY = {
-  CONTENT_SUBMITTED: 1,
-  TARGET_PROOF_SUBMITTED: 2,
-  REVISION_REQUESTED: 3,
-  AWAITING_TARGET_PROOF: 4,
-  ACTIVE: 5,
-  PENDING: 6,
-  COMPLETED: 7,
-};
+function getCreatorStageProgress(status) {
+  switch (status) {
+    case 'PENDING':
+      return { pct: 10, label: 'Menunggu persetujuan awal' };
+    case 'ACTIVE':
+      return { pct: 25, label: 'Tahap 1/4 · Menunggu unggahan konten' };
+    case 'REVISION_REQUESTED':
+      return { pct: 35, label: 'Tahap 2/4 · Menunggu revisi konten' };
+    case 'CONTENT_SUBMITTED':
+      return { pct: 50, label: 'Tahap 2/4 · Konten siap direview Brand' };
+    case 'AWAITING_TARGET_PROOF':
+      return { pct: 70, label: 'Tahap 3/4 · Konten disetujui, mengejar target KPI' };
+    case 'TARGET_PROOF_SUBMITTED':
+      return { pct: 85, label: 'Tahap 4/4 · Bukti target siap dikonfirmasi' };
+    case 'COMPLETED':
+      return { pct: 100, label: 'Selesai · Konten & target KPI terkonfirmasi' };
+    default:
+      return { pct: 10, label: 'Sedang diproses' };
+  }
+}
 
 export default function BrandContentHubPage() {
   const { id } = useParams();
@@ -207,12 +221,17 @@ export default function BrandContentHubPage() {
         return true;
       })
       .sort((a, b) => {
+        // Always push COMPLETED collaborations to the bottom
+        const aDone = a.status === 'COMPLETED' ? 1 : 0;
+        const bDone = b.status === 'COMPLETED' ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+
         if (sortBy === 'ACTION_FIRST') {
-          const pa = ACTION_PRIORITY[a.status] ?? 99;
-          const pb = ACTION_PRIORITY[b.status] ?? 99;
+          const pa = getCollabUrgencyRank(a, 'BRAND');
+          const pb = getCollabUrgencyRank(b, 'BRAND');
           if (pa !== pb) return pa - pb;
         }
-        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+        return new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime();
       });
   }, [collaborations, statusFilter, creatorType, search, sortBy]);
 
@@ -242,7 +261,7 @@ export default function BrandContentHubPage() {
     <div className="space-y-4">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <Link to="/brand/monitor?tab=campaigns" className="group ch-btn ch-btn-secondary ch-btn-sm">
+        <Link to="/brand/monitor?tab=berjalan" className="group ch-btn ch-btn-secondary ch-btn-sm">
           <ArrowLeft className="w-4 h-4 transition-transform duration-150 group-hover:-translate-x-1" />
           Monitor Campaign
         </Link>
@@ -268,8 +287,8 @@ export default function BrandContentHubPage() {
             <h1 className="text-xl sm:text-2xl font-extrabold text-[#30272D]">{campaign.title}</h1>
             <p className="text-xs text-[#695862] tabular-nums">
               {campaign.platform} · {campaign.category} · {getCampaignPricingTag(campaign)} (
-              <strong className="text-[#30272D]">{formatCampaignPriceShort(campaign)}</strong>) · Target{' '}
-              <strong className="text-[#30272D]">{formatCompactNumber(campaign.targetViews)} views</strong> · Tenggat{' '}
+              <strong className="text-[#30272D]">{formatCampaignPriceShort(campaign)}</strong>) ·{' '}
+              <strong className="text-[#30272D]">{formatCampaignKpiSummary(campaign)}</strong> · Tenggat{' '}
               {formatDateID(campaign.deadline)}
             </p>
           </div>
@@ -404,6 +423,7 @@ export default function BrandContentHubPage() {
             const actualComments = col.achievedComments || col.comments || 0;
             const viewPct = Math.min(100, Math.round((actualViews / targetViews) * 100));
             const needsAction = ['CONTENT_SUBMITTED', 'TARGET_PROOF_SUBMITTED'].includes(col.status);
+            const stageProgress = getCreatorStageProgress(col.status);
             const detailHref = `/monitor/${col.id}${
               ['AWAITING_TARGET_PROOF', 'TARGET_PROOF_SUBMITTED', 'COMPLETED'].includes(col.status)
                 ? '?tab=pencapaian'
@@ -421,7 +441,7 @@ export default function BrandContentHubPage() {
                 {/* Header Row: Identity + StatusBadge ONLY (no duplicate heavy button) */}
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-3 min-w-0">
-                    <Avatar initials={col.influencer.avatarInitials} size="md" seed={col.influencer.id} />
+                    <Avatar src={col.influencer.avatarUrl} initials={col.influencer.avatarInitials} name={col.influencer.name} size="md" seed={col.influencer.id} />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <Link
@@ -452,6 +472,32 @@ export default function BrandContentHubPage() {
                     </div>
                   </div>
                   <StatusBadge status={col.status} contentStatus={col.contentStatus} />
+                </div>
+
+                {/* Per-Creator Stage Progress Bar */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums">
+                    <span
+                      className={
+                        col.status === 'COMPLETED'
+                          ? 'text-[#166534]'
+                          : needsAction
+                          ? 'text-[#7A2E4D]'
+                          : 'text-[#695862]'
+                      }
+                    >
+                      {stageProgress.label}
+                    </span>
+                    <span className={col.status === 'COMPLETED' ? 'text-[#166534]' : 'text-[#30272D]'}>
+                      {stageProgress.pct}%
+                    </span>
+                  </div>
+                  <div className="ch-progress-track">
+                    <div
+                      className={`ch-progress-fill ${col.status === 'COMPLETED' ? '!bg-[#166534]' : ''}`}
+                      style={{ width: `${stageProgress.pct}%` }}
+                    />
+                  </div>
                 </div>
 
                 {/* Compact Submitted Content Line */}
@@ -502,7 +548,7 @@ export default function BrandContentHubPage() {
                   <div className="p-3.5 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] space-y-1">
                     <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#1E40AF]">
                       <Target className="w-3.5 h-3.5 shrink-0" />
-                      Konten Disetujui · Menunggu Bukti Target ({formatCompactNumber(campaign.targetViews)} views)
+                      Konten Disetujui · Menunggu Bukti Target ({formatCampaignKpiSummary(campaign, { prefix: '' })})
                     </div>
                     {col.targetRejectionNote && (
                       <p className="text-xs text-[#9F1239] pt-1">
@@ -512,81 +558,107 @@ export default function BrandContentHubPage() {
                   </div>
                 )}
 
-                {/* Clean 4-Column Typographic KPI Strip + Slim Progress Bar (No nested boxes!) */}
-                {['TARGET_PROOF_SUBMITTED', 'COMPLETED'].includes(col.status) && (
-                  <div className="pt-2 border-t border-[#EFDBE0] space-y-3">
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
-                      <div>
-                        <div className="text-[11px] font-bold text-[#695862]">Views</div>
-                        <div className="text-base font-extrabold text-[#30272D]">
-                          {formatCompactNumber(actualViews)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-bold text-[#695862]">Likes</div>
-                        <div className="text-base font-extrabold text-[#30272D]">
-                          {formatCompactNumber(actualLikes)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-bold text-[#695862]">Komentar</div>
-                        <div className="text-base font-extrabold text-[#30272D]">
-                          {formatCompactNumber(actualComments)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-bold text-[#695862]">ER Tercapai</div>
-                        <div className="text-base font-extrabold text-[#7A2E4D]">{col.achievedEr}%</div>
-                      </div>
-                    </div>
+                {/* Clean 4-Column Typographic KPI Strip with Integrated Micro Target Line */}
+                {['TARGET_PROOF_SUBMITTED', 'COMPLETED'].includes(col.status) && (() => {
+                  const viewsEval = evaluateKpiMetric(actualViews, campaign.targetViews);
+                  const likesEval = evaluateKpiMetric(actualLikes, campaign.targetLikes);
+                  const commentsEval = evaluateKpiMetric(actualComments, campaign.targetComments);
+                  const erEval = evaluateKpiMetric(col.achievedEr, campaign.targetEr, { isPercent: true });
 
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-[#695862] tabular-nums">
-                        <span>Pencapaian Target Views</span>
-                        <span className="text-[#30272D]">
-                          {actualViews.toLocaleString('id-ID')} / {campaign.targetViews.toLocaleString('id-ID')} ({viewPct}%)
-                        </span>
+                  return (
+                    <div className="pt-2 border-t border-[#EFDBE0] space-y-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+                        <div>
+                          <div className="text-[11px] font-bold text-[#695862]">Views</div>
+                          <div className="text-base font-extrabold text-[#30272D]">
+                            {formatKpiValue(actualViews)}
+                          </div>
+                          <div className={`text-[11px] font-semibold mt-0.5 ${viewsEval.textClass}`}>
+                            {viewsEval.hubText}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold text-[#695862]">Likes</div>
+                          <div className="text-base font-extrabold text-[#30272D]">
+                            {formatKpiValue(actualLikes)}
+                          </div>
+                          <div className={`text-[11px] font-semibold mt-0.5 ${likesEval.textClass}`}>
+                            {likesEval.hubText}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold text-[#695862]">Komentar</div>
+                          <div className="text-base font-extrabold text-[#30272D]">
+                            {formatKpiValue(actualComments)}
+                          </div>
+                          <div className={`text-[11px] font-semibold mt-0.5 ${commentsEval.textClass}`}>
+                            {commentsEval.hubText}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold text-[#695862]">ER Tercapai</div>
+                          <div className="text-base font-extrabold text-[#7A2E4D]">
+                            {formatKpiValue(col.achievedEr, true)}
+                          </div>
+                          <div className={`text-[11px] font-semibold mt-0.5 ${erEval.textClass}`}>
+                            {erEval.hubText}
+                          </div>
+                        </div>
                       </div>
-                      <div className="ch-progress-track">
-                        <div className="ch-progress-fill" style={{ width: `${viewPct}%` }} />
-                      </div>
-                    </div>
 
-                    {(col.targetProofUrl || col.targetProofImage || col.targetProofNote) && (
-                      <div className="flex items-center justify-between gap-3 flex-wrap text-xs">
-                        <div className="space-y-0.5 min-w-0">
-                          {col.targetProofUrl && (
-                            <a
-                              href={col.targetProofUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 font-bold text-[#7A2E4D] hover:underline break-all"
+                      {campaign.targetViews > 0 && (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-[#695862] tabular-nums">
+                            <span>Pencapaian Target Views</span>
+                            <span className="text-[#30272D]">
+                              {actualViews.toLocaleString('id-ID')} / {campaign.targetViews.toLocaleString('id-ID')} ({viewPct}%)
+                            </span>
+                          </div>
+                          <div className="ch-progress-track">
+                            <div
+                              className={`ch-progress-fill ${viewsEval.pct >= 100 ? '!bg-emerald-600' : ''}`}
+                              style={{ width: `${viewPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {(col.targetProofUrl || col.targetProofImage || col.targetProofNote) && (
+                        <div className="flex items-center justify-between gap-3 flex-wrap text-xs">
+                          <div className="space-y-0.5 min-w-0">
+                            {col.targetProofUrl && (
+                              <a
+                                href={col.targetProofUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 font-bold text-[#7A2E4D] hover:underline break-all"
+                              >
+                                Buka Tautan Bukti Insight
+                                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                              </a>
+                            )}
+                            {col.targetProofNote && (
+                              <p className="text-[#4A4A4A]">
+                                <strong>Catatan:</strong> {col.targetProofNote}
+                              </p>
+                            )}
+                          </div>
+
+                          {col.targetProofImage && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImage(col.targetProofImage)}
+                              className="ch-btn ch-btn-secondary ch-btn-sm shrink-0"
                             >
-                              Buka Tautan Bukti Insight
-                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                            </a>
-                          )}
-                          {col.targetProofNote && (
-                            <p className="text-[#4A4A4A]">
-                              <strong>Catatan:</strong> {col.targetProofNote}
-                            </p>
+                              <ImageIcon className="w-3.5 h-3.5" />
+                              Lihat Screenshot
+                            </button>
                           )}
                         </div>
-
-                        {col.targetProofImage && (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewImage(col.targetProofImage)}
-                            className="ch-btn ch-btn-secondary ch-btn-sm shrink-0"
-                          >
-                            <ImageIcon className="w-3.5 h-3.5" />
-                            Lihat Screenshot
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Action Bar — Shown ONLY on cards waiting for Brand decision */}
                 {col.status === 'CONTENT_SUBMITTED' && (

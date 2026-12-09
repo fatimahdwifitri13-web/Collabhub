@@ -1,29 +1,34 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Plus,
   Trash2,
   Edit3,
   Save,
   ExternalLink,
+  Camera,
+  Loader2,
 } from 'lucide-react';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, uploadAvatarFile } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { CATEGORIES, PLATFORMS, formatAgencyFeeLabel, formatCompactNumber, formatRupiah } from '../../lib/format';
 import Avatar from '../../components/Avatar';
+import AvatarUploader from '../../components/AvatarUploader';
 import Modal from '../../components/Modal';
 
 export function CreatorProfileEditor({ targetUserId = 'me', title = 'Profil Saya', isAgencyView = false }) {
-  const { user: authUser, refreshUser } = useAuth();
+  const { user: authUser, refreshUser, updateUser } = useAuth();
   const { showToast } = useToast();
+  const quickAvatarInputRef = useRef(null);
 
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sectionTab, setSectionTab] = useState('ratecard'); // ratecard | portfolio | socials | bio
   const [recentAddedKey, setRecentAddedKey] = useState(null);
+  const [quickUploading, setQuickUploading] = useState(false);
 
   // Bio form
-  const [bioForm, setBioForm] = useState({ name: '', bio: '', city: '', category: CATEGORIES[0], isAvailable: true });
+  const [bioForm, setBioForm] = useState({ name: '', bio: '', city: '', category: CATEGORIES[0], isAvailable: true, avatarUrl: null });
   const [savingBio, setSavingBio] = useState(false);
 
   // Social Modal
@@ -51,6 +56,7 @@ export function CreatorProfileEditor({ targetUserId = 'me', title = 'Profil Saya
         city: res.user.city || '',
         category: res.user.category || CATEGORIES[0],
         isAvailable: Boolean(res.user.isAvailable),
+        avatarUrl: res.user.avatarUrl || null,
       });
     } catch (err) {
       showToast(err.message, 'error');
@@ -63,6 +69,49 @@ export function CreatorProfileEditor({ targetUserId = 'me', title = 'Profil Saya
     load();
   }, [resolvedId]);
 
+  const handleAvatarChange = async (nextUrl) => {
+    setBioForm((prev) => ({ ...prev, avatarUrl: nextUrl }));
+    setProfile((prev) => (prev ? { ...prev, avatarUrl: nextUrl } : prev));
+    try {
+      const res = await apiFetch(`${apiPrefix}/profile`, {
+        method: 'PUT',
+        body: { avatarUrl: nextUrl },
+      });
+      setProfile((prev) => (prev ? { ...prev, ...res.user } : res.user));
+      if (targetUserId === 'me') {
+        updateUser(res.user);
+        await refreshUser();
+      }
+      showToast(nextUrl ? 'Foto profil berhasil diperbarui.' : 'Foto profil dihapus, kembali ke inisial.');
+    } catch (err) {
+      showToast(err.message, 'error');
+      await load();
+    }
+  };
+
+  const handleQuickAvatarPick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type)) {
+      showToast('Format foto harus JPG, PNG, atau WEBP.', 'error');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('Ukuran foto maksimal 2MB.', 'error');
+      return;
+    }
+    setQuickUploading(true);
+    try {
+      const uploaded = await uploadAvatarFile(file);
+      await handleAvatarChange(uploaded.avatarUrl);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setQuickUploading(false);
+    }
+  };
+
   const handleSaveBio = async (e) => {
     e.preventDefault();
     setSavingBio(true);
@@ -70,7 +119,10 @@ export function CreatorProfileEditor({ targetUserId = 'me', title = 'Profil Saya
       const res = await apiFetch(`${apiPrefix}/profile`, { method: 'PUT', body: bioForm });
       showToast(res.message);
       await load();
-      if (targetUserId === 'me') await refreshUser();
+      if (targetUserId === 'me') {
+        updateUser(res.user);
+        await refreshUser();
+      }
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -230,7 +282,37 @@ export function CreatorProfileEditor({ targetUserId = 'me', title = 'Profil Saya
       {/* Hero Summary Card matching Figma Influencer · Profil Saya */}
       <div className="ch-card p-6 space-y-4">
         <div className="flex items-start gap-4">
-          <Avatar initials={profile.avatarInitials} size="xl" seed={profile.id} />
+          <div className="relative shrink-0">
+            <Avatar
+              src={profile.avatarUrl}
+              initials={profile.avatarInitials}
+              name={profile.name}
+              size="xl"
+              seed={profile.id}
+            />
+            {quickUploading && (
+              <div className="absolute inset-0 rounded-2xl bg-[#30272D]/55 flex items-center justify-center">
+                <Loader2 className="w-5 h-5 text-white animate-spin" />
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={quickUploading}
+              onClick={() => quickAvatarInputRef.current?.click()}
+              title="Ganti foto profil"
+              aria-label="Ganti foto profil"
+              className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-[#30272D] text-white border-2 border-white flex items-center justify-center hover:bg-[#7A2E4D] transition-all duration-150 active:scale-95"
+            >
+              <Camera className="w-3.5 h-3.5" />
+            </button>
+            <input
+              ref={quickAvatarInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleQuickAvatarPick}
+              className="hidden"
+            />
+          </div>
           <div className="flex-1 min-w-0">
             <h2 className="text-xl font-extrabold text-[#30272D]">{profile.name}</h2>
             <p className="text-sm text-[#695862]">
@@ -455,6 +537,17 @@ export function CreatorProfileEditor({ targetUserId = 'me', title = 'Profil Saya
       {sectionTab === 'bio' && (
         <form key="bio" onSubmit={handleSaveBio} className="ch-card p-6 space-y-4 animate-fade-up">
           <h3 className="font-extrabold text-[#30272D]">Edit Informasi Profil</h3>
+
+          <AvatarUploader
+            label={isAgencyView ? `Foto Profil ${profile.name}` : 'Foto Profil'}
+            value={bioForm.avatarUrl}
+            initials={profile.avatarInitials}
+            name={bioForm.name || profile.name}
+            seed={profile.id}
+            onChange={handleAvatarChange}
+            onRemove={() => handleAvatarChange(null)}
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-[#695862] uppercase mb-1.5">Nama Tampilan</label>

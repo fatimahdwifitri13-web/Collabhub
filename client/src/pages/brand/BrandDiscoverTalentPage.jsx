@@ -235,7 +235,7 @@ export default function BrandDiscoverTalentPage() {
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <Avatar initials={c.avatarInitials} size="lg" seed={c.id} />
+                      <Avatar src={c.avatarUrl} initials={c.avatarInitials} name={c.name} size="lg" seed={c.id} />
                       <div className="min-w-0">
                         <h3 className="font-extrabold text-base text-[#30272D] truncate">{c.name}</h3>
                         <p className="text-xs text-[#695862] truncate">

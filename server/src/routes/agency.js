@@ -7,6 +7,7 @@ import {
   calculatePayoutBreakdown,
   createNotification,
   formatFeeDescription,
+  generateInviteToken,
   getInitials,
   isInfluencerRole,
   makeUniqueUsername,
@@ -190,8 +191,16 @@ async function handleCreateTalent(req, res) {
   }
 }
 
-router.post('/talents/create', requireAuth, requireRole('AGENCY'), handleCreateTalent);
-router.post('/talents/onboard', requireAuth, requireRole('AGENCY'), handleCreateTalent);
+// Disabled: Influencer account creation is now exclusively self-service via /register.
+// Agency recruits registered creators via POST /api/agency/invites.
+function handleDisabledCreateTalent(req, res) {
+  return res.status(403).json({
+    error: 'Pembuatan akun talent oleh Agency telah dinonaktifkan. Undang kreator yang sudah terdaftar melalui fitur Undang Talent.',
+  });
+}
+
+router.post('/talents/create', requireAuth, requireRole('AGENCY'), handleDisabledCreateTalent);
+router.post('/talents/onboard', requireAuth, requireRole('AGENCY'), handleDisabledCreateTalent);
 
 // Agency · Update Talent Fee Scheme (% OR Fixed Rp — syncs unpaid collaborations immediately!)
 router.put('/talents/:talentId/commission', requireAuth, requireRole('AGENCY'), async (req, res) => {
@@ -292,8 +301,8 @@ router.post('/invites', requireAuth, requireRole('AGENCY'), async (req, res) => 
         status: 'PENDING',
       },
       include: {
-        influencer: { select: { id: true, name: true, username: true, avatarInitials: true, category: true } },
-        agency: { select: { id: true, name: true, username: true, avatarInitials: true } },
+        influencer: { select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true, category: true } },
+        agency: { select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true } },
       },
     });
 
@@ -330,6 +339,7 @@ router.get('/invites', requireAuth, async (req, res) => {
               name: true,
               username: true,
               avatarInitials: true,
+              avatarUrl: true,
               category: true,
               city: true,
               socialAccounts: true,
@@ -345,7 +355,7 @@ router.get('/invites', requireAuth, async (req, res) => {
       where: { influencerId: req.user.id },
       include: {
         agency: {
-          select: { id: true, name: true, username: true, avatarInitials: true, category: true, city: true, bio: true },
+          select: { id: true, name: true, username: true, avatarInitials: true, avatarUrl: true, category: true, city: true, bio: true },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -457,6 +467,7 @@ export async function handleLeaveManagement(req, res) {
             name: true,
             username: true,
             avatarInitials: true,
+            avatarUrl: true,
             agencyFeeType: true,
             defaultCommissionPct: true,
             agencyFixedFee: true,
@@ -488,10 +499,10 @@ export async function handleLeaveManagement(req, res) {
 
 router.post('/leave', requireAuth, requireRole('INFLUENCER'), handleLeaveManagement);
 
-// Influencer Management · Send Campaign Coordination Request to Managing Agency
+// Influencer Management · Send Campaign Coordination / Recommendation Request to Managing Agency
 router.post('/coordinate', requireAuth, requireRole('INFLUENCER_MANAGEMENT'), async (req, res) => {
   try {
-    const { campaignId, note = '' } = req.body;
+    const { campaignId, inviteToken: rawInviteToken = '', note = '' } = req.body;
     if (!req.user.agencyId) {
       return res.status(400).json({
         error: 'Akun Anda belum terhubung dengan Agency Management. Terima undangan agency terlebih dahulu di halaman Kemitraan.',
@@ -512,19 +523,41 @@ router.post('/coordinate', requireAuth, requireRole('INFLUENCER_MANAGEMENT'), as
       return res.status(409).json({ error: 'Anda sudah terdaftar atau sedang diajukan pada campaign ini.' });
     }
 
-    const cleanNote = note.trim();
+    let effectiveInviteToken = String(rawInviteToken || campaign.inviteToken || '').trim();
+    if (campaign.visibility === 'PRIVATE' && !effectiveInviteToken) {
+      effectiveInviteToken = generateInviteToken();
+      await prisma.campaign.update({
+        where: { id: campaign.id },
+        data: { inviteToken: effectiveInviteToken, inviteLinkActive: true },
+      });
+    }
+
+    const isPrivate = campaign.visibility === 'PRIVATE';
+    const targetRoute =
+      isPrivate && effectiveInviteToken
+        ? `/campaigns/invite/${effectiveInviteToken}?requestTalentId=${req.user.id}`
+        : `/campaigns/${campaign.id}?requestTalentId=${req.user.id}`;
+
+    const cleanNote = String(note || '').trim();
+    const privateTag = isPrivate ? '[Campaign Private] ' : '';
+    const linkSuffix = isPrivate && effectiveInviteToken ? ` Tautan: /campaigns/invite/${effectiveInviteToken}` : '';
+
     await createNotification({
       userId: req.user.agencyId,
-      title: 'Permintaan Koordinasi Campaign dari Talent',
-      message: `${req.user.name} tertarik pada campaign "${campaign.title}" (${campaign.brand.name}) dan meminta Anda merekomendasikannya.${
-        cleanNote ? ` Catatan: "${cleanNote}"` : ''
-      }`,
+      title: isPrivate
+        ? 'Permintaan Rekomendasi [Campaign Private]'
+        : 'Permintaan Rekomendasi Campaign dari Talent',
+      message: `${privateTag}${req.user.name} meminta diajukan ke campaign "${campaign.title}" (${campaign.brand.name}).${
+        cleanNote ? ` Catatan: "${cleanNote}".` : ''
+      }${linkSuffix}`,
       type: 'COORDINATION',
-      targetRoute: `/agency/campaigns/${campaign.id}/select-talent`,
+      targetRoute,
     });
 
     res.status(201).json({
-      message: `Permintaan koordinasi berhasil dikirim ke ${req.user.agency?.name || 'Agency Management'}!`,
+      targetRoute,
+      inviteToken: isPrivate ? effectiveInviteToken : undefined,
+      message: `Permintaan rekomendasi berhasil dikirim ke ${req.user.agency?.name || 'Agency Management'}!`,
     });
   } catch (err) {
     console.error('Coordinate agency error:', err);
@@ -542,7 +575,7 @@ router.get('/financials', requireAuth, requireRole('AGENCY'), async (req, res) =
       },
       include: {
         campaign: {
-          include: { brand: { select: { id: true, name: true, avatarInitials: true } } },
+          include: { brand: { select: { id: true, name: true, avatarInitials: true, avatarUrl: true } } },
         },
         influencer: {
           select: {
@@ -550,6 +583,7 @@ router.get('/financials', requireAuth, requireRole('AGENCY'), async (req, res) =
             name: true,
             username: true,
             avatarInitials: true,
+            avatarUrl: true,
             role: true,
             agencyId: true,
             agencyFeeType: true,
