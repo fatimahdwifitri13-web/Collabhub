@@ -271,9 +271,9 @@ export default function CollaborationDetailPage() {
   const isAgency = user.role === 'AGENCY';
   const isInfluencer = isInfluencerUser(user);
 
-  // Strictly ONLY executing Influencer can submit/resubmit content (Agency is read-only on content!)
+  // Strictly ONLY executing Influencer can upload content or KPI target proof (Agency is strictly read-only!)
   const canSubmitContent = isInfluencer && ['ACTIVE', 'REVISION_REQUESTED'].includes(collab.status);
-  const canSubmitTargetProof = (isInfluencer || isAgency) && collab.status === 'AWAITING_TARGET_PROOF';
+  const canSubmitTargetProof = isInfluencer && collab.status === 'AWAITING_TARGET_PROOF';
 
   const recipientType = isAgency ? 'AGENCY' : 'INFLUENCER';
   const myPayout = (collab.payouts || []).find((p) => p.recipientType === recipientType);
@@ -554,6 +554,8 @@ export default function CollaborationDetailPage() {
                   <p className="text-xs text-[#1E3A8A]">
                     {isBrand
                       ? 'Menunggu kreator mengunggah bukti pencapaian target KPI. Pencairan reward tetap terkunci sampai target dikonfirmasi.'
+                      : isAgency
+                      ? `Konten ${collab.influencer.name} telah disetujui Brand! Menunggu kreator mengunggah bukti pencapaian target KPI di tab Pencapaian.`
                       : 'Konten Anda sudah disetujui! Unggah bukti pencapaian target KPI di tab Pencapaian setelah target terpenuhi.'}
                   </p>
                 </div>
@@ -562,7 +564,7 @@ export default function CollaborationDetailPage() {
                   onClick={() => setTab('pencapaian')}
                   className="ch-btn ch-btn-primary ch-btn-sm shrink-0"
                 >
-                  {isBrand ? 'Pantau Target KPI' : 'Unggah Bukti Target'}
+                  {isBrand || isAgency ? 'Pantau Target KPI' : 'Unggah Bukti Target'}
                 </button>
               </div>
             )}
@@ -594,9 +596,9 @@ export default function CollaborationDetailPage() {
               <div className="p-4 rounded-2xl bg-[#FAF0F2] border border-[#EFDBE0] flex items-start gap-3 text-xs text-[#5D4C56]">
                 <Info className="w-4 h-4 text-[#7A2E4D] shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
-                  Pengunggahan konten dan pengiriman ulang revisi dilakukan langsung oleh akun kreator (
-                  <strong className="text-[#30272D]">{collab.influencer.name}</strong>). Agency dapat memantau tautan dan
-                  status review di halaman ini.
+                  Pengunggahan konten, pengiriman ulang revisi, dan unggah bukti target KPI dilakukan langsung oleh akun
+                  kreator (<strong className="text-[#30272D]">{collab.influencer.name}</strong>). Agency hanya dapat
+                  memantau dan melihat progres di halaman ini.
                 </p>
               </div>
             )}
@@ -949,13 +951,26 @@ export default function CollaborationDetailPage() {
                       Menunggu Bukti Pencapaian Target dari {collab.influencer.name}
                     </div>
                     <p className="text-sm text-[#4A4A4A]">
-                      Konten telah disetujui. Kreator sedang mengejar{' '}
-                      <strong className="tabular-nums">{formatCampaignKpiSummary(collab.campaign)}</strong> dan akan
-                      mengunggah bukti pencapaian di sini untuk Anda verifikasi.
+                      {isAgency ? (
+                        <>
+                          Konten telah disetujui Brand. Pengunggahan bukti pencapaian (
+                          <strong className="tabular-nums">{formatCampaignKpiSummary(collab.campaign)}</strong>)
+                          dilakukan langsung oleh akun kreator (<strong>{collab.influencer.name}</strong>). Agency hanya
+                          memantau progres dan dapat mengklaim komisi setelah dikonfirmasi Brand.
+                        </>
+                      ) : (
+                        <>
+                          Konten telah disetujui. Kreator sedang mengejar{' '}
+                          <strong className="tabular-nums">{formatCampaignKpiSummary(collab.campaign)}</strong> dan
+                          akan mengunggah bukti pencapaian di sini untuk Anda verifikasi.
+                        </>
+                      )}
                     </p>
                     <div className="p-3 rounded-2xl bg-[#FAF0F2] text-xs text-[#695862] flex items-center gap-2">
                       <Lock className="w-4 h-4 text-[#7A2E4D] shrink-0" />
-                      Pencairan reward masih terkunci hingga bukti target dikonfirmasi.
+                      {isAgency
+                        ? 'Klaim komisi masih terkunci hingga bukti target yang diunggah kreator dikonfirmasi Brand.'
+                        : 'Pencairan reward masih terkunci hingga bukti target dikonfirmasi.'}
                     </div>
                   </div>
                 )}

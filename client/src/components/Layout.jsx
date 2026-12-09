@@ -161,14 +161,18 @@ export default function Layout({ children }) {
           <div className="flex items-center gap-2">
             <Link
               to="/notifications"
-              className="relative w-10 h-10 rounded-full bg-white border border-[#EFDBE0] flex items-center justify-center text-[#30272D] hover:border-[#3D2430]/35 hover:bg-[#FFFDFC] ch-icon-press"
+              className={`relative w-10 h-10 rounded-full bg-white border flex items-center justify-center text-[#30272D] ch-icon-press transition-colors duration-150 ${
+                location.pathname === '/notifications'
+                  ? 'border-[#30272D] bg-[#FAF0F2] ring-2 ring-[#30272D]/30'
+                  : 'border-[#EFDBE0] hover:border-[#3D2430]/35 hover:bg-[#FFFDFC]'
+              }`}
               aria-label="Notifikasi"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 flex items-center justify-center">
                   <span className="absolute inset-0 rounded-full bg-[#7A2E4D] animate-soft-ping pointer-events-none" />
-                  <span className="relative min-w-[20px] h-5 px-1 rounded-full bg-[#7A2E4D] text-white text-[11px] font-bold flex items-center justify-center">
+                  <span className="relative min-w-[20px] h-5 px-1 rounded-full bg-[#7A2E4D] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </span>
                 </span>

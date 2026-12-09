@@ -57,9 +57,9 @@ function getAgencyProgressMeta(col) {
     case 'AWAITING_TARGET_PROOF':
       return {
         pct: 65,
-        hint: 'Konten disetujui — kirim bukti pencapaian target KPI',
+        hint: 'Konten disetujui — menunggu talent mengunggah bukti target KPI',
         to: `/monitor/${col.id}?tab=pencapaian`,
-        label: 'Kirim Bukti Target',
+        label: 'Pantau Target KPI',
       };
     case 'TARGET_PROOF_SUBMITTED':
       return {

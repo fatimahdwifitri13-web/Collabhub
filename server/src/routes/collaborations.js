@@ -656,7 +656,7 @@ router.post('/:id/approve-content', requireAuth, requireRole('BRAND'), async (re
       await createNotification({
         userId: collab.agencyId,
         title: 'Konten Talent Disetujui · Menunggu Bukti Target',
-        message: `Konten ${collab.influencer.name} di "${collab.campaign.title}" disetujui Brand. Silakan unggah bukti target KPI saat target tercapai.`,
+        message: `Konten ${collab.influencer.name} di "${collab.campaign.title}" disetujui Brand. Talent dapat mengunggah bukti target KPI setelah target tercapai.`,
         type: 'AWAITING_TARGET',
         targetRoute: `/monitor/${collab.id}?tab=pencapaian`,
       });
@@ -672,10 +672,16 @@ router.post('/:id/approve-content', requireAuth, requireRole('BRAND'), async (re
   }
 });
 
-// Feature 4 Step 2 · Influencer OR Managing Agency submits KPI Target Proof
+// Feature 4 Step 2 · Influencer ONLY submits KPI Target Proof (Agency is strictly read-only!)
 router.post('/:id/submit-target-proof', requireAuth, async (req, res) => {
   try {
     const id = Number(req.params.id);
+    if (req.user.role === 'AGENCY') {
+      return res.status(403).json({
+        error: 'Pengiriman bukti pencapaian target KPI hanya dapat dilakukan langsung oleh kreator pelaksana.',
+      });
+    }
+
     const {
       achievedViews,
       achievedLikes = 0,
@@ -697,12 +703,11 @@ router.post('/:id/submit-target-proof', requireAuth, async (req, res) => {
     const collab = await prisma.collaboration.findUnique({ where: { id }, include: COLLAB_INCLUDE });
     if (!collab) return res.status(404).json({ error: 'Kolaborasi tidak ditemukan.' });
 
-    const isCreator = req.user.id === collab.influencerId;
-    const isAgency =
-      req.user.role === 'AGENCY' &&
-      (collab.agencyId === req.user.id || collab.influencer.agencyId === req.user.id);
-    if (!isCreator && !isAgency) {
-      return res.status(403).json({ error: 'Hanya kreator atau agency manajemennya yang dapat mengirim bukti target.' });
+    const isCreator = isInfluencerRole(req.user.role) && req.user.id === collab.influencerId;
+    if (!isCreator) {
+      return res.status(403).json({
+        error: 'Pengiriman bukti pencapaian target KPI hanya dapat dilakukan langsung oleh kreator pelaksana.',
+      });
     }
     if (!['AWAITING_TARGET_PROOF', 'TARGET_PROOF_SUBMITTED'].includes(collab.status)) {
       return res.status(400).json({ error: 'Bukti target hanya dapat dikirim setelah konten disetujui oleh Brand.' });

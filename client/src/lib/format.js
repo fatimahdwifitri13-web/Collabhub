@@ -167,6 +167,21 @@ export function formatDateTimeID(dateStr) {
   });
 }
 
+export function formatRelativeTimeID(dateStr) {
+  if (!dateStr) return '-';
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return '-';
+  const diffMs = Date.now() - d.getTime();
+  if (diffMs < 60_000) return 'Baru saja';
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 60) return `${mins} menit lalu`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} jam lalu`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} hari lalu`;
+  return formatDateTimeID(dateStr);
+}
+
 export function isInfluencerUser(userOrRole) {
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole?.role;
   return ['INFLUENCER', 'INFLUENCER_INDEPENDENT', 'INFLUENCER_MANAGEMENT'].includes(role);

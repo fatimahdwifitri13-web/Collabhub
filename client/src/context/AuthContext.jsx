@@ -63,6 +63,31 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
+  const markNotificationRead = useCallback((id, { wasUnread = true } = {}) => {
+    if (!id) return;
+    if (wasUnread) {
+      setUnreadCount((c) => Math.max(0, c - 1));
+    }
+    const token = getStoredToken();
+    if (!token) return;
+    // Non-blocking keepalive PUT so navigation never aborts persisting read status
+    fetch(`/api/notifications/${id}/read`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      keepalive: true,
+    }).catch(() => {
+      // ignore transient network errors
+    });
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    setUnreadCount(0);
+    return apiFetch('/notifications/read-all', { method: 'PUT' });
+  }, []);
+
   const logout = async () => {
     try {
       await apiFetch('/auth/logout', { method: 'POST' });
@@ -86,6 +111,8 @@ export function AuthProvider({ children }) {
         logout,
         refreshUser,
         updateUser,
+        markNotificationRead,
+        markAllNotificationsRead,
       }}
     >
       {children}
