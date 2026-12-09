@@ -1,0 +1,209 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                   Int      @id @default(autoincrement())
+  email                String   @unique
+  passwordHash         String
+  role                 String   // BRAND | INFLUENCER | AGENCY (legacy INFLUENCER_INDEPENDENT / INFLUENCER_MANAGEMENT supported)
+  name                 String
+  username             String   @unique
+  avatarInitials       String
+  bio                  String   @default("")
+  city                 String   @default("")
+  category             String   @default("")
+  websiteUrl           String   @default("")
+  agencyId             Int?
+  agencyFeeType        String   @default("PERCENTAGE") // PERCENTAGE | FIXED
+  defaultCommissionPct Float    @default(0)
+  agencyFixedFee       Int      @default(0)
+  isAvailable          Boolean  @default(true)
+  createdAt            DateTime @default(now())
+
+  agency               User?    @relation("AgencyTalents", fields: [agencyId], references: [id], onDelete: SetNull)
+  talents              User[]   @relation("AgencyTalents")
+
+  socialAccounts       SocialAccount[]
+  portfolioItems       PortfolioItem[]
+  rateCardItems        RateCardItem[]
+
+  sentAgencyInvites     AgencyInvite[] @relation("AgencySentInvites")
+  receivedAgencyInvites AgencyInvite[] @relation("InfluencerReceivedInvites")
+
+  campaigns            Campaign[]     @relation("BrandCampaigns")
+  influencerCollabs    Collaboration[] @relation("InfluencerCollaborations")
+  agencyCollabs        Collaboration[] @relation("AgencyCollaborations")
+  payouts              Payout[]       @relation("RecipientPayouts")
+  notifications        Notification[]
+}
+
+model SocialAccount {
+  id             Int    @id @default(autoincrement())
+  userId         Int
+  platform       String // Instagram | TikTok | YouTube | X
+  handle         String
+  followers      Int    @default(0)
+  engagementRate Float  @default(0)
+  avgViews       Int    @default(0)
+
+  user           User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PortfolioItem {
+  id             Int      @id @default(autoincrement())
+  userId         Int
+  title          String
+  brandName      String
+  platform       String
+  postUrl        String   @default("")
+  thumbnailUrl   String   @default("")
+  metricsSummary String   @default("")
+  createdAt      DateTime @default(now())
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RateCardItem {
+  id             Int      @id @default(autoincrement())
+  userId         Int
+  platform       String
+  deliverable    String
+  price          Int
+  turnaroundDays Int      @default(3)
+  maxRevisions   Int      @default(2)
+  notes          String   @default("")
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collaborations Collaboration[]
+}
+
+model AgencyInvite {
+  id             Int      @id @default(autoincrement())
+  agencyId       Int
+  influencerId   Int
+  agencyFeeType  String   @default("PERCENTAGE") // PERCENTAGE | FIXED
+  commissionPct  Float    @default(20)
+  agencyFixedFee Int      @default(0)
+  status         String   @default("PENDING") // PENDING | ACCEPTED | REJECTED
+  createdAt      DateTime @default(now())
+
+  agency        User     @relation("AgencySentInvites", fields: [agencyId], references: [id], onDelete: Cascade)
+  influencer    User     @relation("InfluencerReceivedInvites", fields: [influencerId], references: [id], onDelete: Cascade)
+}
+
+model Campaign {
+  id               Int      @id @default(autoincrement())
+  brandId          Int
+  title            String
+  brief            String
+  visibility       String   @default("PUBLIC") // PUBLIC | PRIVATE
+  category         String
+  platform         String
+  deliverables     String
+  minFollowers     Int      @default(10000)
+  minEr            Float    @default(3.0)
+  targetViews      Int      @default(50000)
+  pricingType      String   @default("FIXED") // FIXED | RANGED
+  rewardAmount     Int
+  rewardMin        Int?
+  rewardMax        Int?
+  allowNegotiateUp Boolean  @default(false)
+  inviteToken      String?  @unique
+  inviteLinkActive Boolean  @default(true)
+  deadline         DateTime
+  status           String   @default("OPEN") // OPEN | CLOSED
+  createdAt        DateTime @default(now())
+
+  brand          User            @relation("BrandCampaigns", fields: [brandId], references: [id], onDelete: Cascade)
+  collaborations Collaboration[]
+}
+
+model Collaboration {
+  id                  Int      @id @default(autoincrement())
+  campaignId          Int
+  influencerId        Int
+  agencyId            Int?
+  initiatedBy         String   // BRAND_INVITE | INFLUENCER_APPLY | AGENCY_RECOMMEND
+  rateCardId          Int?
+  agreedReward        Int
+  proposedReward      Int?
+  pricingDiffStatus   String   @default("MATCH") // MATCH | HIGHER | LOWER
+  negotiationNote     String   @default("")
+  agencyFeeType       String   @default("PERCENTAGE") // PERCENTAGE | FIXED
+  agencyCommissionPct Float    @default(0)
+  agencyFixedFee      Int      @default(0)
+  status              String   @default("PENDING") // PENDING | ACTIVE | CONTENT_SUBMITTED | REVISION_REQUESTED | AWAITING_TARGET_PROOF | TARGET_PROOF_SUBMITTED | COMPLETED | REJECTED
+  contentStatus       String   @default("EMPTY") // EMPTY | SUBMITTED | REVISION_REQUESTED | APPROVED
+  contentUrl          String   @default("")
+  contentCaption      String   @default("")
+  revisionNote        String   @default("")
+  brandRevisionNote   String   @default("")
+  targetProofUrl      String   @default("")
+  targetProofImage    String   @default("")
+  targetProofNote     String   @default("")
+  targetRejectionNote String   @default("")
+  views               Int      @default(0)
+  likes               Int      @default(0)
+  comments            Int      @default(0)
+  shares              Int      @default(0)
+  achievedViews       Int      @default(0)
+  achievedLikes       Int      @default(0)
+  achievedComments    Int      @default(0)
+  achievedEr          Float    @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  campaign   Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  influencer User          @relation("InfluencerCollaborations", fields: [influencerId], references: [id], onDelete: Cascade)
+  agency     User?         @relation("AgencyCollaborations", fields: [agencyId], references: [id], onDelete: SetNull)
+  rateCard   RateCardItem? @relation(fields: [rateCardId], references: [id], onDelete: SetNull)
+  payouts    Payout[]
+
+  @@unique([campaignId, influencerId])
+}
+
+model Payout {
+  id                     Int      @id @default(autoincrement())
+  collaborationId        Int
+  recipientId            Int
+  recipientType          String   // INFLUENCER | AGENCY
+  grossAmount            Int
+  platformFeePct         Float    @default(5.0)
+  platformFeeAmount      Int
+  agencyFeeType          String   @default("PERCENTAGE") // PERCENTAGE | FIXED
+  agencyCommissionPct    Float    @default(0)
+  agencyFixedFee         Int      @default(0)
+  agencyCommissionAmount Int      @default(0)
+  netAmount              Int
+  paymentMethod          String   // Bank Transfer | E-Wallet
+  providerName           String
+  accountNumber          String
+  accountHolder          String
+  transactionCode        String   @unique
+  status                 String   @default("PROCESSED")
+  createdAt              DateTime @default(now())
+
+  collaboration Collaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+  recipient     User          @relation("RecipientPayouts", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([collaborationId, recipientType])
+}
+
+model Notification {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  title       String
+  message     String
+  type        String   @default("INFO")
+  isRead      Boolean  @default(false)
+  targetRoute String   @default("/")
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

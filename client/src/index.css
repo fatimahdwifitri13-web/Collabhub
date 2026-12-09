@@ -1,0 +1,312 @@
+/* CollabHub Motion & Micro-Interaction Utilities */
+
+@keyframes ch-step-forward {
+  0% {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ch-step-backward {
+  0% {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ch-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ch-badge-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ch-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes ch-check-draw {
+  0% {
+    stroke-dashoffset: 32;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ch-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ch-dropdown-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ch-modal-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ch-backdrop-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes ch-toast-in {
+  0% {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ch-toast-out {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+@keyframes ch-welcome-ring {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.7;
+  }
+  65% {
+    transform: scale(1.16);
+    opacity: 0.25;
+  }
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+/* Calm breathing pulse for unread bell badge & urgent status dots */
+@keyframes ch-soft-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+/* Hairline toast countdown bar */
+@keyframes ch-toast-countdown {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.animate-step-forward {
+  animation: ch-step-forward 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-step-backward {
+  animation: ch-step-backward 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-pop-in {
+  animation: ch-pop-in 280ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-pop-in-delayed {
+  animation: ch-pop-in 280ms cubic-bezier(0.34, 1.56, 0.64, 1) 80ms both;
+}
+
+.animate-badge-pop {
+  animation: ch-badge-pop 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-shake {
+  animation: ch-shake 300ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-check-draw {
+  stroke-dasharray: 32;
+  stroke-dashoffset: 32;
+  animation: ch-check-draw 320ms cubic-bezier(0.22, 1, 0.36, 1) 140ms forwards;
+}
+
+.animate-fade-up {
+  animation: ch-fade-up 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Choreographed stagger for first 6 cards (40ms step) */
+.ch-stagger {
+  animation: ch-fade-up 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-i, 0) * 40ms);
+}
+
+.animate-dropdown-in {
+  transform-origin: top right;
+  animation: ch-dropdown-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal-in {
+  animation: ch-modal-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-backdrop-in {
+  animation: ch-backdrop-in 150ms ease-out both;
+}
+
+.animate-toast-in {
+  animation: ch-toast-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-toast-out {
+  animation: ch-toast-out 160ms ease-in both;
+}
+
+.animate-welcome-ring {
+  animation: ch-welcome-ring 900ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-soft-ping {
+  animation: ch-soft-ping 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-toast-countdown {
+  transform-origin: left center;
+  animation: ch-toast-countdown 4200ms linear forwards;
+}
+
+/* Smooth CSS grid-template-rows accordion (0fr -> 1fr, no layout jump) */
+.ch-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out;
+}
+
+.ch-accordion[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ch-accordion-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Accessibility: Respect user reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .animate-step-forward,
+  .animate-step-backward,
+  .animate-pop-in,
+  .animate-pop-in-delayed,
+  .animate-badge-pop,
+  .animate-shake,
+  .animate-fade-up,
+  .ch-stagger,
+  .animate-dropdown-in,
+  .animate-modal-in,
+  .animate-backdrop-in,
+  .animate-toast-in,
+  .animate-toast-out,
+  .animate-welcome-ring,
+  .animate-soft-ping,
+  .animate-toast-countdown {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+
+  .animate-check-draw {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+
+  .ch-accordion,
+  .ch-btn,
+  .ch-chip,
+  .ch-card,
+  .ch-icon-press,
+  .ch-progress-fill,
+  .ch-input,
+  .ch-select,
+  .ch-textarea {
+    transition: none !important;
+    transform: none !important;
+  }
+}
